@@ -27,6 +27,12 @@ You are building a two-week showpiece: a live decision observatory. A free-form 
 - Do not start Epics 6 to 9 before the day-5 checkpoint (DV-052) passes, unless the issue is marked parallel.
 - Never cut DV-050, DV-052, DV-041, DV-023 or DV-044. The cut order is in `SCHEDULE.md`.
 
+## Parallel sessions
+- Several agent sessions run at once on one machine. Never run `make up` and never publish host ports. If you need Postgres, use a uniquely named Compose project with no published ports.
+- Finish by pushing your branch and opening the PR. Never merge it.
+- If a tool or permission prompt blocks you, stop and report the block. Do not work around it.
+- Web PRs that change visuals need the 1440 and 1024 screenshots once `make shots` exists. Until then the owner decides per PR.
+
 ## When to stop and ask (open an issue labeled `needs-owner`, do not improvise)
 - A contract, the schema, or `DECISIONS.md` contradicts itself or the code you need.
 - Hindsight behaves differently from `contracts/hindsight-adapter.md`.
