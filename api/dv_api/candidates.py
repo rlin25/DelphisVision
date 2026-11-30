@@ -21,7 +21,9 @@ from typing import Literal
 from uuid import UUID
 
 import psycopg
+from psycopg.pq import TransactionStatus
 
+from dv_api.config import CandidatesConfig
 from dv_api.memory import Candidate, MemoryLayer, MemoryLayerError
 from dv_api.outbox import write_event
 
@@ -42,16 +44,6 @@ _ACTIVE_SQL = (
     " AND v.version = d.current_version"
     " WHERE d.sandbox_id = %s AND d.status = 'active'"
 )
-
-
-@dataclass(frozen=True)
-class CandidateSettings:
-    """contracts/config.yaml classifier.candidates; DV-020's config loader will supply these."""
-
-    mode: CandidateSource = "recall"
-    k: int = 3
-    recall_timeout_seconds: float = 2
-    max_all_active: int = 40
 
 
 @dataclass(frozen=True)
@@ -77,13 +69,19 @@ def retrieve_candidates(
     query: str,
     *,
     transaction_id: UUID,
-    settings: CandidateSettings,
+    settings: CandidatesConfig,
 ) -> CandidateSet:
     """Candidates for one message. ``transaction_id`` is the message's, stamped on any event.
 
-    Call with ``conn`` outside a transaction: each database step opens and commits its own, so
-    none is held open while recall runs.
+    ``settings`` is the loaded config's ``classifier.candidates``.
+
+    ``conn`` must not be inside a transaction: each database step opens and commits its own.
+    Inside one, the transaction would stay open while recall runs, and a ``system.degraded`` write
+    would keep the sandbox row locked afterward, blocking approvals until the caller commits, so
+    that is an error.
     """
+    if conn.info.transaction_status in (TransactionStatus.INTRANS, TransactionStatus.INERROR):
+        raise RuntimeError("retrieve_candidates called inside an open transaction; commit first")
     with conn.transaction():
         row = conn.execute(
             "SELECT bank_id FROM sandboxes WHERE sandbox_id = %s", (sandbox_id,)
