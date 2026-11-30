@@ -2,14 +2,20 @@
   "name": "dv-web",
   "version": "0.1.0",
   "private": true,
-  "engines": { "node": ">=22.16 <23" },
+  "engines": {
+    "node": ">=22.16 <23"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p 3000",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "gen:api": "openapi-typescript ../contracts/openapi.yaml -o lib/api/schema.d.ts",
+    "check:api": "openapi-typescript ../contracts/openapi.yaml -o lib/api/schema.d.ts --check"
   },
   "dependencies": {
+    "@xyflow/react": "12.12.1",
+    "elkjs": "0.13.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -18,6 +24,7 @@
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "openapi-typescript": "7.13.0",
     "typescript": "5.9.3"
   }
 }
