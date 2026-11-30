@@ -16,6 +16,10 @@ llm:
     adversary: 120
   timeout_seconds: 8
   retries: 1
+  prices_usd_per_mtok:            # USD per million tokens, keyed by model ID, for usage_ledger.cost_usd. Both models above need an entry
+    claude-haiku-5-5:             # platform.claude.com pricing, checked 2026-11-30: global endpoint, prompts up to 100,000 tokens, no prompt caching
+      input: 0.10
+      output: 0.50
 
 classifier:
   max_message_chars: 500          # longer input is rejected at ingest with 413, no model call

@@ -6,8 +6,8 @@ CONTRACT = Path(__file__).resolve().parents[1] / "contracts" / "config.yaml"
 
 ENV = {
     "PUBLIC_BASE_URL": "https://app.test",
-    "CLASSIFIER_MODEL": "classifier-model-id",
-    "ADVERSARY_MODEL": "adversary-model-id",
+    "CLASSIFIER_MODEL": "claude-haiku-5-5",
+    "ADVERSARY_MODEL": "claude-haiku-5-5",
     "HINDSIGHT_URL": "http://hindsight.test:8888",
     "SLACK_CHANNEL_ID": "C0TEST",
 }

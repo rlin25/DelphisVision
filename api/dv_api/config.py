@@ -81,12 +81,30 @@ class MaxOutputTokens(_Section):
     adversary: PosInt
 
 
+class TokenPrices(_Section):
+    input: PosFloat
+    output: PosFloat
+
+
 class LlmConfig(_Section):
     classifier_model: NonEmptyStr
     adversary_model: NonEmptyStr
     max_output_tokens: MaxOutputTokens
     timeout_seconds: PosFloat
     retries: NonNegInt
+    prices_usd_per_mtok: dict[NonEmptyStr, TokenPrices]
+
+    @model_validator(mode="after")
+    def _models_have_prices(self) -> LlmConfig:
+        # Model IDs come from the environment, so the message names the keys, not the values.
+        unpriced = [
+            name
+            for name in ("classifier_model", "adversary_model")
+            if getattr(self, name) not in self.prices_usd_per_mtok
+        ]
+        if unpriced:
+            raise ValueError(f"no prices_usd_per_mtok entry for {', '.join(unpriced)}")
+        return self
 
 
 class CandidatesConfig(_Section):
