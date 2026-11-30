@@ -7,7 +7,9 @@ name = "dv-api"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "anthropic==2.14.0",
   "fastapi==0.162.5",
+  "jsonschema==4.26.0",
   "psycopg[binary]==3.2.13",
   "pyyaml==6.0.4",
   "redis==7.4.0",
@@ -17,13 +19,13 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
   "httpx2==2.14.0",
-  "jsonschema==4.26.0",
   "pytest==9.2.0",
   "ruff==0.17.6",
 ]
 
 [tool.setuptools]
-packages = ["dv_api", "dv_api.db", "dv_api.memory"]
+packages = ["dv_api", "dv_api.classifier", "dv_api.db", "dv_api.memory"]
 
 [tool.setuptools.package-data]
+"dv_api.classifier" = ["classifier.schema.json"]
 "dv_api.db" = ["migrations/*.sql"]
