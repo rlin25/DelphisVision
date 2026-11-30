@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import anthropic
 import psycopg
@@ -17,7 +17,6 @@ import pytest
 from config_values import CONTRACT, ENV
 from drift.contract_tools import classifier_errors, classifier_schema, golden_cases
 
-from dv_api.candidates import retrieve_candidates
 from dv_api.classifier import (
     SYSTEM_PROMPT,
     AnthropicModelClient,
@@ -33,7 +32,6 @@ from dv_api.classifier import (
 from dv_api.classifier import classifier_schema as packaged_schema
 from dv_api.config import load_config
 from dv_api.db.migrate import migrate
-from dv_api.memory import InMemoryMemoryLayer
 from dv_api.seed import load_moment, load_seed
 
 REPO = Path(__file__).resolve().parent.parent
@@ -94,7 +92,7 @@ def test_fixtures_are_well_formed() -> None:
         ModelReply(**fixture["reply"])
 
 
-# --- Scenario S13: garbage classifier output -------------------------------------------------
+# --- Scenario S13: garbage classifier output (end to end in tests/scenarios) ---------------
 
 
 def test_s13_prose_reply_is_not_decision_and_logged(caplog: pytest.LogCaptureFixture) -> None:
@@ -119,45 +117,6 @@ def sandbox(conn: psycopg.Connection) -> UUID:
     sandbox_id = load_seed(conn, seed, now=load_moment({"SEED_CLOCK": "2026-12-02"})).sandbox_id
     conn.commit()
     return sandbox_id
-
-
-def test_s13_end_to_end_ledger_row_counted(
-    conn: psycopg.Connection, sandbox: UUID, caplog: pytest.LogCaptureFixture
-) -> None:
-    text = CASES["G01"]["text"]
-    settings = load_config(CONTRACT, ENV).classifier.candidates.model_copy(
-        update={"mode": "all_active"}
-    )
-    found = retrieve_candidates(
-        conn, InMemoryMemoryLayer(), sandbox, text, transaction_id=uuid4(), settings=settings
-    )
-    row = conn.execute(
-        "INSERT INTO messages (sandbox_id, source, author_id, text, origin, transaction_id)"
-        " VALUES (%s, 'sim', 'visitor', %s, 'external', %s) RETURNING message_id",
-        (sandbox, text, uuid4()),
-    ).fetchone()
-    assert row is not None
-    with caplog.at_level(logging.WARNING, logger="dv_api.classifier"):
-        result = classify_and_record(
-            conn,
-            text,
-            found.candidates,
-            client=recorded("s13_prose"),
-            llm=LLM,
-            sandbox_id=sandbox,
-            message_id=row[0],
-        )
-    conn.commit()
-
-    assert result.label == "not_decision" and result.dropped == "not_json"
-    assert "dropped as not_decision" in caplog.text
-    ledger = conn.execute(
-        "SELECT kind, message_id, tokens_in, tokens_out, cost_usd, counted FROM usage_ledger"
-    ).fetchall()
-    assert ledger == [("classify", row[0], 742, 38, Decimal("0.000093"), True)]
-    spent = conn.execute("SELECT sum(spent_usd) FROM daily_spend").fetchone()
-    assert spent == (Decimal("0.000093"),)
-    assert conn.execute("SELECT count(*) FROM ghosts").fetchone() == (0,)
 
 
 def test_failed_call_writes_uncounted_row_and_raises(
