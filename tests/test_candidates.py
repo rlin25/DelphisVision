@@ -12,9 +12,11 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
+from config_values import CONTRACT, ENV
 from drift.contract_tools import event_errors, golden_cases
 
-from dv_api.candidates import CandidateSet, CandidateSettings, retrieve_candidates
+from dv_api.candidates import CandidateSet, retrieve_candidates
+from dv_api.config import CandidatesConfig, load_config
 from dv_api.db.migrate import migrate
 from dv_api.memory import Candidate, InMemoryMemoryLayer, MemoryLayerError
 from dv_api.seed import load_moment, load_seed
@@ -22,6 +24,7 @@ from dv_api.seed import load_moment, load_seed
 REPO = Path(__file__).resolve().parent.parent
 SEED = json.loads((REPO / "seed" / "seed.json").read_text(encoding="utf-8"))
 CLOCK = load_moment({"SEED_CLOCK": "2026-12-02"})
+SETTINGS = load_config(CONTRACT, ENV).classifier.candidates
 G02 = next(c["text"] for c in golden_cases()["message_cases"] if c["id"] == "G02")
 
 
@@ -57,7 +60,7 @@ def run(
     conn: psycopg.Connection,
     sandbox: UUID,
     memory: StubRecall,
-    settings: CandidateSettings | None = None,
+    settings: CandidatesConfig = SETTINGS,
 ) -> CandidateSet:
     return retrieve_candidates(
         conn,
@@ -65,7 +68,7 @@ def run(
         sandbox,
         G02,
         transaction_id=uuid4(),
-        settings=settings or CandidateSettings(),
+        settings=settings,
     )
 
 
@@ -145,9 +148,7 @@ def test_s12_recall_failure_falls_back_to_all_active_and_emits_degraded(
     memory = StubRecall("D-004")
     memory.error = error
     txn = uuid4()
-    result = retrieve_candidates(
-        conn, memory, sandbox, G02, transaction_id=txn, settings=CandidateSettings()
-    )
+    result = retrieve_candidates(conn, memory, sandbox, G02, transaction_id=txn, settings=SETTINGS)
 
     assert result.source == "all_active"
     assert "D-004" in ids(result)  # G02's expected target, so a ghost can still be proposed
@@ -177,7 +178,8 @@ def test_slow_recall_is_abandoned_at_the_deadline(conn: psycopg.Connection, sand
     memory.hang = threading.Event()
     started = time.monotonic()
     try:
-        result = run(conn, sandbox, memory, CandidateSettings(recall_timeout_seconds=0.2))
+        settings = SETTINGS.model_copy(update={"recall_timeout_seconds": 0.2})
+        result = run(conn, sandbox, memory, settings)
         elapsed = time.monotonic() - started
     finally:
         memory.hang.set()
@@ -199,6 +201,22 @@ def test_no_transaction_is_open_while_recall_runs(conn: psycopg.Connection, sand
     assert conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE
 
 
+def test_an_open_transaction_is_refused_before_recall_or_any_write(
+    conn: psycopg.Connection, sandbox: UUID
+) -> None:
+    # On a non-autocommit connection any earlier statement, even a read, leaves one open.
+    conn.execute("SELECT 1")
+    memory = StubRecall("D-004")
+    memory.fail = "unreachable"
+    with pytest.raises(RuntimeError, match="open transaction"):
+        run(conn, sandbox, memory)
+    assert memory.calls == []
+    assert degraded_states(conn) == []
+
+    conn.rollback()
+    assert run(conn, sandbox, memory).source == "all_active"
+
+
 def test_degraded_is_emitted_on_state_changes_only_and_clears_on_recovery(
     conn: psycopg.Connection, sandbox: UUID
 ) -> None:
@@ -211,7 +229,7 @@ def test_degraded_is_emitted_on_state_changes_only_and_clears_on_recovery(
 
 def test_all_active_mode_skips_recall(conn: psycopg.Connection, sandbox: UUID) -> None:
     memory = StubRecall("D-004")
-    result = run(conn, sandbox, memory, CandidateSettings(mode="all_active"))
+    result = run(conn, sandbox, memory, SETTINGS.model_copy(update={"mode": "all_active"}))
     assert result.source == "all_active"
     assert len(result.candidates) == 23
     assert memory.calls == []
@@ -222,9 +240,8 @@ def test_all_active_is_capped_keeping_the_most_recently_changed(
 ) -> None:
     conn.execute("UPDATE decisions SET updated_at = now() WHERE decision_id = 'D-001'")
     conn.commit()
-    result = run(
-        conn, sandbox, StubRecall(), CandidateSettings(mode="all_active", max_all_active=2)
-    )
+    settings = SETTINGS.model_copy(update={"mode": "all_active", "max_all_active": 2})
+    result = run(conn, sandbox, StubRecall(), settings)
     assert len(result.candidates) == 2
     assert result.candidates[0].decision_id == "D-001"
 
