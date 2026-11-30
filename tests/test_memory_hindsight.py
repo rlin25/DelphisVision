@@ -3,11 +3,16 @@ decision ID parsing fallbacks, the clone poll, and the retain request shape."""
 
 from __future__ import annotations
 
+import io
+import re
 import socket
 import threading
+import urllib.error
+import urllib.request
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
+from email.message import Message
 from typing import Any
 
 import pytest
@@ -127,8 +132,11 @@ def raw_server() -> Iterator[Callable[[bytes], tuple[str, list[bytes]]]]:
                     conn, _ = listener.accept()
                 except OSError:  # listener closed at teardown
                     return
-                with conn:
-                    seen.append(conn.recv(65536))
+                with conn, conn.makefile("rb") as request:
+                    # Read the whole request: closing with unread bytes can reset the connection.
+                    head = b"".join(iter(request.readline, b"\r\n"))
+                    length = re.search(rb"content-length: (\d+)", head, re.IGNORECASE)
+                    seen.append(head + request.read(int(length.group(1)) if length else 0))
                     conn.sendall(payload)
 
         threading.Thread(target=serve, daemon=True).start()
@@ -160,6 +168,26 @@ def test_broken_responses_raise_memory_layer_error(
         HindsightMemoryLayer(url, timeout_seconds=1).recall_candidates("dv-a", query="launch")
     assert err.value.kind == kind
     assert len(seen) == attempts
+
+
+@pytest.mark.parametrize("failure", [ConnectionResetError, TimeoutError])
+def test_error_response_is_closed_when_its_body_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch, failure: type[OSError]
+) -> None:
+    class BrokenBody(io.BytesIO):
+        def read(self, size: int | None = -1, /) -> bytes:
+            raise failure
+
+    body = BrokenBody()
+
+    def urlopen(req: urllib.request.Request, timeout: float) -> None:
+        raise urllib.error.HTTPError(req.full_url, 422, "Bad", Message(), body)
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    with pytest.raises(MemoryLayerError) as err:
+        HindsightMemoryLayer("http://hindsight.invalid").recall_candidates("dv-a", query="launch")
+    assert err.value.kind == "rejected"
+    assert body.closed
 
 
 def test_evidence_is_not_ready_from_a_history_read_before_consolidation_finished(
