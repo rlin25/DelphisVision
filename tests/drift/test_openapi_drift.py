@@ -85,6 +85,13 @@ def test_error_responses_reject_a_malformed_body(path: str, status: int, code: s
     assert response_errors("GET", url, status, "text/plain", b"why")
 
 
+def test_post_messages_documents_no_active_session() -> None:
+    url = f"{API_PREFIX}/messages"
+    body = json.dumps({"code": "not_found", "message": "why"}).encode()
+    assert response_errors("POST", url, 404, "application/json", body) == []
+    assert response_errors("POST", url, 404, "application/json", b'{"code": "not_found"}')
+
+
 def test_decision_404_covers_no_active_session() -> None:
     url = f"{API_PREFIX}/decisions/D-004"
     body = json.dumps({"code": "not_found", "message": "why"}).encode()
