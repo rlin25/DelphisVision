@@ -1,0 +1,17 @@
+# Throwaway Postgres for `make test`. Run under a unique project name (-p), never with published
+# ports: tests reach it over the project network. Trust auth is acceptable here because nothing
+# outside that private network can connect, and the data lives in tmpfs.
+services:
+  postgres:
+    image: postgres:17.7-alpine
+    environment:
+      POSTGRES_DB: dvtest
+      POSTGRES_USER: dvtest
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "dvtest", "-d", "dvtest"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

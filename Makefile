@@ -1,5 +1,6 @@
 COMPOSE   := docker compose
-DEV_IMAGE := delphisvision-dev
+# Tagged by dependency content so parallel checkouts with different deps never share an image.
+DEV_IMAGE := delphisvision-dev:$(shell cat api/pyproject.toml api/Dockerfile | sha256sum | cut -c1-12)
 DEV_RUN   := docker run --rm -v "$(CURDIR)":/repo -w /repo $(DEV_IMAGE)
 
 .PHONY: up down logs ps test lint fmt dev-image
@@ -25,8 +26,15 @@ ps:
 dev-image:
 	docker build -q --target dev -t $(DEV_IMAGE) api > /dev/null
 
+## Tests run against a throwaway Postgres in a uniquely named Compose project with no published
+## ports, so parallel runs on one machine never collide. The project is torn down afterward.
 test: dev-image
-	$(DEV_RUN) pytest
+	@set -e; project="dvtest-$$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"; \
+	trap "$(COMPOSE) -p $$project -f compose.test.yaml down -v >/dev/null 2>&1" EXIT; \
+	$(COMPOSE) -p "$$project" -f compose.test.yaml up -d --wait >/dev/null 2>&1; \
+	docker run --rm --network "$${project}_default" \
+	  -e DATABASE_URL=postgresql://dvtest@postgres:5432/dvtest \
+	  -v "$(CURDIR)":/repo -w /repo $(DEV_IMAGE) pytest
 
 lint: dev-image
 	$(DEV_RUN) sh -c "ruff check . && ruff format --check ."
