@@ -1,0 +1,16 @@
+# Repo-wide Python tooling. Each service keeps its own dependencies in its own pyproject.toml.
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["api"]
+# Fixed inputs (AGENTS.md) and the one-off spike harness are not ours to reformat.
+extend-exclude = ["spike", "contracts", "seed", "design"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ANN"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["api"]
+addopts = "-p no:cacheprovider"
+filterwarnings = ["error"]

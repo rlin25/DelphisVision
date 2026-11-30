@@ -1,0 +1,8 @@
+html,
+body {
+  margin: 0;
+  background: var(--dv-bg);
+  color: var(--dv-text);
+  font-family: var(--dv-font-body);
+  font-size: var(--dv-text-md);
+}

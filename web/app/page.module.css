@@ -1,0 +1,30 @@
+.main {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  gap: var(--dv-s3);
+  padding: var(--dv-s4);
+  text-align: center;
+}
+
+.wordmark {
+  margin: 0;
+  font-family: var(--dv-font-display);
+  font-size: var(--dv-text-xl);
+  font-weight: 600;
+}
+
+.status {
+  margin: 0;
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-sm);
+}
+
+/* Status pairs a shape cue (the text) with color, never color alone. */
+.ok {
+  color: var(--dv-active);
+}
+
+.down {
+  color: var(--dv-withdrawn);
+}

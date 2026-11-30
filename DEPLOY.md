@@ -21,6 +21,8 @@ State as of 2026-11-28. Owner-provided; the factory treats it as fixed input.
 
 Visitor cookie `dv_session` is scoped `Path=/delphisvision`. No subdomain. Slack request URLs are `https://richardslin.com/delphisvision/api/v1/slack/events` and `.../interactivity`.
 
+The API serves routes at the full `/delphisvision/api/...` path, so Caddy must forward without stripping the prefix (use `handle`, not `handle_path`).
+
 ## Current state on the box
 `~/delphisvision` holds `Caddyfile`, `compose.yaml` (Caddy only) and `portfolio/index.html`. `/delphisvision` returns 502 until the web and API containers exist.
 

@@ -1,0 +1,6 @@
+# Build context for web/Dockerfile is the repo root (it needs design/tokens.css).
+*
+!web/
+!design/tokens.css
+web/node_modules
+web/.next
