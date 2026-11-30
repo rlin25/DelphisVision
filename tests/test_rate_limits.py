@@ -109,7 +109,10 @@ def test_c10_clearing_cookies_stops_a_fresh_budget_after_five_sessions(
     started = first.post(SESSION)
     assert started.status_code == 200
     assert first.post(MESSAGES, json=_message()).status_code == 202
-    db.execute("UPDATE sessions SET spent_usd = 0.15")  # this visitor used up the budget
+    db.execute(  # this visitor used up the budget
+        "INSERT INTO usage_ledger (session_id, kind, cost_usd)"
+        " SELECT session_id, 'classify', 0.15 FROM sessions"
+    )
     refused = first.post(MESSAGES, json=_message())
     assert (refused.status_code, refused.json()["code"]) == (429, "at_capacity")
     assert "retry-after" not in refused.headers  # a session budget never refills
