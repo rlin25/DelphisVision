@@ -5,6 +5,7 @@ against the real Postgres and Redis that ``make test`` provides. Events reach th
 the DV-023 outbox, exactly as they will in production.
 """
 
+import asyncio
 import json
 import os
 import queue
@@ -22,7 +23,7 @@ import pytest
 import redis
 import uvicorn
 
-from dv_api import outbox
+from dv_api import events, outbox
 from dv_api.db.migrate import migrate
 from dv_api.events import parse_event_id
 from dv_api.main import app
@@ -257,6 +258,76 @@ def test_without_last_event_id_the_stream_starts_after_the_newest_entry(
     assert listener.next_event()[1]["version_counter"] == 4
 
 
+def test_start_position_is_fixed_before_the_response_opens(
+    aconn: psycopg.Connection,
+    r: redis.Redis,
+    base_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A client that sees the stream open and fetches /graph must get every later event."""
+    sbx, session = _session(aconn, r)
+    real_top_seq = events._top_seq
+
+    async def slow_top_seq(*args: Any) -> int:  # noqa: ANN401
+        await asyncio.sleep(0.5)
+        return await real_top_seq(*args)
+
+    monkeypatch.setattr(events, "_top_seq", slow_top_seq)
+    headers = {"Cookie": f"dv_session={session}"}
+    with httpx2.Client(base_url=base_url, timeout=WAIT) as client:
+        with client.stream("GET", EVENTS_PATH, headers=headers) as response:
+            _emit(aconn, r, sbx, 1)  # the headers are in, so the stream is open
+            deadline = time.monotonic() + 2.0
+            for line in response.iter_lines():
+                if line.startswith("data: "):
+                    assert json.loads(line[6:])["version_counter"] == 1
+                    return
+                if time.monotonic() > deadline:
+                    break
+    pytest.fail("the event published after the stream opened was skipped")
+
+
+def test_first_frame_carries_an_id_so_an_idle_client_can_resume(
+    aconn: psycopg.Connection, r: redis.Redis, base_url: str, listen: Listen
+) -> None:
+    """A browser that drops before its first event still reconnects with a Last-Event-ID."""
+    sbx, session = _session(aconn, r)
+    for already_published in (0, 3):
+        _emit(aconn, r, sbx, already_published)
+        headers = {"Cookie": f"dv_session={session}"}
+        first_frame: list[str] = []
+        with httpx2.Client(base_url=base_url, timeout=WAIT) as client:
+            with client.stream("GET", EVENTS_PATH, headers=headers) as response:
+                for line in response.iter_lines():
+                    if line == "":
+                        break
+                    first_frame.append(line)
+        ids = [line[4:] for line in first_frame if line.startswith("id: ")]
+        assert ids == [f"{already_published}-0"]
+
+    _emit(aconn, r, sbx, 2)
+    listener = listen(session, ids[0])
+    assert [listener.next_event()[1]["version_counter"] for _ in range(2)] == [4, 5]
+
+
+def test_redis_failure_at_start_ends_a_200_stream_so_the_browser_retries(
+    aconn: psycopg.Connection,
+    r: redis.Redis,
+    base_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, session = _session(aconn, r)
+
+    async def broken_top_seq(*args: Any) -> int:  # noqa: ANN401
+        raise redis.ConnectionError("redis is down")
+
+    monkeypatch.setattr(events, "_top_seq", broken_top_seq)
+    with httpx2.Client(base_url=base_url, timeout=WAIT) as client:
+        response = client.get(EVENTS_PATH, headers={"Cookie": f"dv_session={session}"})
+    assert response.status_code == 200
+    assert response.text == f"retry: {events.RETRY_MS}\n\n"
+
+
 # --- heartbeat -----------------------------------------------------------------------------------
 
 
@@ -319,6 +390,24 @@ def test_id_ahead_of_the_sandbox_sends_resync_sandbox_reprovisioned(
     assert resync["version_counter"] == 2
     _emit(aconn, r, sbx, 1)
     assert listener.next_event()[1]["version_counter"] == 3
+
+
+def test_id_on_the_stream_but_not_yet_marked_published_is_not_a_resync(
+    aconn: psycopg.Connection, r: redis.Redis, listen: Listen
+) -> None:
+    """The publisher XADDs before it commits published_at; a client can reconnect in between."""
+    sbx, session = _session(aconn, r)
+    _emit(aconn, r, sbx, 3)
+    aconn.execute(
+        "UPDATE event_log SET published_at = NULL, stream_id = NULL"
+        " WHERE sandbox_id = %s AND seq = 3",
+        (sbx,),
+    )
+    listener = listen(session, "3-0")
+    listener.assert_quiet(0.5)
+    _emit(aconn, r, sbx, 1)
+    event_id, data = listener.next_event()
+    assert (event_id, data["type"]) == ("4-0", "usage.updated")
 
 
 def test_unparseable_last_event_id_sends_resync(

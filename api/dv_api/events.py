@@ -12,8 +12,12 @@ names the last ``seq`` it received.
   catch-up is complete exactly when the first entry after N is N+1 (or nothing after N was ever
   published). Otherwise the stream no longer holds what the client missed: the server sends one
   ``system.resync`` envelope (reason ``stream_trimmed``), carrying the newest entry's ID, and then
-  continues live from there. An ID ahead of anything this sandbox has published means the client's
-  state came from an earlier sandbox behind the same cookie (reason ``sandbox_reprovisioned``).
+  continues live from there. An ID ahead of every ``seq`` this sandbox has committed means the
+  client's state came from an earlier sandbox behind the same cookie (reason
+  ``sandbox_reprovisioned``). ``published_at`` cannot decide that: it commits after the ``XADD``.
+* The start position is read before the response opens, so an event published after a client sees
+  the stream open is never skipped. The first frame carries that position as its SSE ``id``, so a
+  browser that drops before its first event still reconnects with a ``Last-Event-ID``.
 * The same gap check runs on every live entry, so a consumer that falls behind the stream's trim
   also gets a resync rather than a silent hole.
 * A comment line is sent every ``events.sse_heartbeat_seconds`` while nothing else is, so idle
@@ -34,6 +38,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
+import redis
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Cookie, Header, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -96,6 +101,7 @@ def resync_envelope(sandbox_id: uuid.UUID, top_seq: int, reason: str) -> dict[st
 class StreamTarget:
     sandbox_id: uuid.UUID
     published_seq: int  # newest seq the outbox has marked published (0 if none)
+    committed_seq: int  # newest seq committed, published or not (0 if none)
 
 
 async def resolve_session(session_cookie: str | None) -> StreamTarget | None:
@@ -113,7 +119,8 @@ async def resolve_session(session_cookie: str | None) -> StreamTarget | None:
         cur = await conn.execute(
             "SELECT s.sandbox_id,"
             " (SELECT coalesce(max(e.seq), 0) FROM event_log e"
-            "   WHERE e.sandbox_id = s.sandbox_id AND e.published_at IS NOT NULL)"
+            "   WHERE e.sandbox_id = s.sandbox_id AND e.published_at IS NOT NULL),"
+            " b.event_counter"
             " FROM sessions s JOIN sandboxes b USING (sandbox_id)"
             " WHERE s.session_id = %s AND b.state = 'ready'",
             (session_id,),
@@ -121,7 +128,7 @@ async def resolve_session(session_cookie: str | None) -> StreamTarget | None:
         row = await cur.fetchone()
     if row is None:
         return None
-    return StreamTarget(sandbox_id=row[0], published_seq=int(row[1]))
+    return StreamTarget(sandbox_id=row[0], published_seq=int(row[1]), committed_seq=int(row[2]))
 
 
 def redis_client() -> aioredis.Redis:
@@ -146,7 +153,7 @@ async def _start(
     last = parse_event_id(last_event_id)
     if last is None:
         return await _top_seq(r, key, target.published_seq), "stream_trimmed"
-    if last > target.published_seq:
+    if last > target.committed_seq:
         return await _top_seq(r, key, target.published_seq), "sandbox_reprovisioned"
     if last < target.published_seq:
         following = await r.xrange(key, min=f"({stream_id_for(last)}", count=1)
@@ -156,12 +163,14 @@ async def _start(
 
 
 async def event_stream(
-    r: aioredis.Redis, target: StreamTarget, last_event_id: str | None
+    r: aioredis.Redis, target: StreamTarget, cursor: int, reason: str | None
 ) -> AsyncIterator[str]:
+    """Frames from ``cursor`` on, where ``cursor`` and ``reason`` come from :func:`_start`."""
     key = stream_key(target.sandbox_id)
     block_ms = max(1, int(heartbeat_seconds() * 1000))
-    yield f"retry: {RETRY_MS}\n\n"
-    cursor, reason = await _start(r, target, key, last_event_id)
+    # A pending resync carries its own id, so a drop before it arrives repeats the resync.
+    position = f"id: {stream_id_for(cursor)}\n" if reason is None else ""
+    yield f"{position}retry: {RETRY_MS}\n\n"
     while True:
         if reason is not None:
             if cursor < 1:
@@ -187,6 +196,10 @@ async def event_stream(
             cursor = seq
 
 
+async def _retry_only() -> AsyncIterator[str]:
+    yield f"retry: {RETRY_MS}\n\n"
+
+
 @router.get("/events", response_model=None)
 async def get_events(
     request: Request,
@@ -204,8 +217,15 @@ async def get_events(
             {"code": "not_found", "message": "No active session. POST /session first."},
             status_code=404,
         )
+    try:
+        cursor, reason = await _start(r, target, stream_key(target.sandbox_id), last_event_id)
+        frames = event_stream(r, target, cursor, reason)
+    except redis.RedisError:
+        # EventSource never reconnects after a non-200, so end a 200 stream and let it retry.
+        log.exception("events: cannot read the stream position; asking the client to retry")
+        frames = _retry_only()
     return StreamingResponse(
-        event_stream(r, target, last_event_id),
+        frames,
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
