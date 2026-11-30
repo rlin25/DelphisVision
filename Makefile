@@ -3,7 +3,7 @@ COMPOSE   := docker compose
 DEV_IMAGE := delphisvision-dev:$(shell cat api/pyproject.toml api/Dockerfile | sha256sum | cut -c1-12)
 DEV_RUN   := docker run --rm -v "$(CURDIR)":/repo -w /repo $(DEV_IMAGE)
 
-.PHONY: up down logs ps test lint fmt dev-image
+.PHONY: up down logs ps test lint fmt dev-image reset-live
 
 ## Start Postgres, Redis, the API stub and the web stub; wait until all are healthy.
 up: .env
@@ -22,6 +22,11 @@ ps:
 .env:
 	@umask 077; printf 'POSTGRES_PASSWORD=%s\n' "$$(openssl rand -hex 24)" > .env
 	@echo "Created .env with a generated local Postgres password."
+
+## Restore the Slack owner sandbox (/live) to the seed state: rows, Hindsight bank and event stream.
+## Runs inside the running api container (needs the seed loaded and the dv-seed bank built).
+reset-live:
+	$(COMPOSE) exec -T api python -m dv_api.reset_live
 
 dev-image:
 	docker build -q --target dev -t $(DEV_IMAGE) api > /dev/null
