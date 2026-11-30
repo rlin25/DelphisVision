@@ -1,0 +1,156 @@
+/* Decision graph. Values come only from design/tokens.css (DESIGN-BRIEF implementation rules).
+   Node states are minimal here; DV-061 owns full node styling, DV-068 the design system. */
+
+.dv-graph {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.dv-graph--loading {
+  display: grid;
+  place-content: center;
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-sm);
+}
+
+.dv-graph .react-flow {
+  --xy-background-color: var(--dv-bg);
+  --xy-node-border-radius: var(--dv-radius);
+  --xy-edge-stroke: var(--dv-line);
+  --xy-attribution-background-color: transparent;
+  background: var(--dv-bg);
+}
+
+.dv-graph .react-flow__attribution a {
+  color: var(--dv-text-3);
+  font-size: var(--dv-text-xs);
+}
+
+/* Lanes and axis sit behind the version nodes and never take the pointer. */
+.dv-graph .react-flow__node-lane,
+.dv-graph .react-flow__node-axis {
+  pointer-events: none;
+}
+
+.dv-lane {
+  width: 100%;
+  height: 100%;
+  border-top: thin solid var(--dv-line-soft);
+  background: var(--dv-surface);
+  border-radius: var(--dv-radius-sm);
+  opacity: 0.55;
+}
+
+.dv-lane__label {
+  display: block;
+  padding: var(--dv-s4) var(--dv-s4);
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.dv-axis {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  color: var(--dv-text-3);
+  font-size: var(--dv-text-xs);
+  font-feature-settings: var(--dv-num);
+  letter-spacing: 0.04em;
+  border-left: thin solid var(--dv-line);
+  padding-left: var(--dv-s2);
+}
+
+/* Version node card. */
+.dv-node {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--dv-s1);
+  padding: 0 var(--dv-s3);
+  background: var(--dv-surface);
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius);
+  color: var(--dv-text);
+  font-family: var(--dv-font-body);
+}
+
+.dv-node__title {
+  font-size: var(--dv-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dv-node__meta {
+  display: flex;
+  gap: var(--dv-s1);
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-xs);
+  font-feature-settings: var(--dv-num);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.dv-node__ver {
+  font-weight: 600;
+}
+
+/* active: solid outline in the active color */
+.dv-node--active {
+  border: medium solid var(--dv-active);
+}
+
+/* superseded: thin outline, faded text */
+.dv-node--superseded {
+  background: var(--dv-bg);
+}
+.dv-node--superseded .dv-node__title,
+.dv-node--superseded .dv-node__meta {
+  opacity: 0.7;
+}
+
+/* withdrawn: struck-through title and a "withdrawn" label */
+.dv-node--withdrawn {
+  background: var(--dv-bg);
+}
+.dv-node--withdrawn .dv-node__title {
+  text-decoration: line-through;
+  color: var(--dv-text-2);
+}
+.dv-node--withdrawn .dv-node__meta {
+  color: var(--dv-withdrawn);
+}
+
+.react-flow__node.selected .dv-node {
+  outline: medium solid var(--dv-text);
+}
+
+.dv-handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Edges: version chains, supersedes (dotted) and relates. */
+.dv-edge--chain .react-flow__edge-path {
+  stroke: var(--dv-active);
+  stroke-opacity: 0.5;
+  stroke-width: 1.5;
+}
+.dv-edge--supersedes .react-flow__edge-path {
+  stroke: var(--dv-text-3);
+  stroke-dasharray: 2 4;
+  stroke-width: 1.5;
+}
+.dv-edge--relates .react-flow__edge-path {
+  stroke: var(--dv-line);
+  stroke-width: 1.5;
+}
