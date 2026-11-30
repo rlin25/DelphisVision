@@ -87,6 +87,7 @@ MAIL_RULE = """
 Mailbox (other agents and the owner can message you; you can message them). Your id is {me}.
 - At the start, and again before you stop, run: python3 {tool} inbox
 - To hand something to another task, ask a question, or flag a problem: python3 {tool} send --to <DV-id or owner> --type <handoff|question|escalation|info> --subject "..." --body "..."
+  `python3 {tool} list --limit 30` shows recent traffic, including which tasks the dispatcher has started, so you can see who is active.
   Use type escalation or question with --to owner when a person must decide; it is copied to the Linear issue. Keep messages short and factual. Never put secrets in a message.{spawn}
 """
 
@@ -231,6 +232,11 @@ def find_key(obj, names):
             if r:
                 return r
     return None
+
+
+def agent_id(key):
+    """Mail identity: a resumed agent keeps the task id (DV-013-resume1 -> DV-013) so mail still reaches it."""
+    return re.sub(r"-resume\d+$", "", key)
 
 
 def is_emg(key):
@@ -450,8 +456,8 @@ class Dispatcher:
         f = d / f"{key}.md"
         if not self.a.no_mail:
             tool = pathlib.Path(agentmail.__file__).resolve()
-            sp = "" if is_emg(key) or "-resume" in key else SPAWN_RULE.format(tool=tool, n=self.a.max_helpers)
-            text += MAIL_RULE.format(me=key, tool=tool, spawn=sp)
+            sp = "" if is_emg(key) else SPAWN_RULE.format(tool=tool, n=self.a.max_helpers)
+            text += MAIL_RULE.format(me=agent_id(key), tool=tool, spawn=sp)
         f.write_text(text)
         return f
 
@@ -494,7 +500,7 @@ class Dispatcher:
                 if not (path or wid):
                     raise RuntimeError(f"could not read a worktree path or id from: {r.stdout[:300]}")
                 sel, shown = (f"path:{path}" if path else f"id:{wid}"), (path or wid)
-            cmd = f'DISPATCH_AGENT={shlex.quote(key)} DISPATCH_HOME={shlex.quote(str(HOME))} claude {extra} "{instr}"'.replace("  ", " ")
+            cmd = f'DISPATCH_AGENT={shlex.quote(agent_id(key))} DISPATCH_HOME={shlex.quote(str(HOME))} claude {extra} "{instr}"'.replace("  ", " ")
             self.run(["orca", "terminal", "create", "--worktree", sel, "--command", cmd, "--json"])
             return {"launcher": "orca", "worktree": shown}
         # headless
@@ -514,7 +520,7 @@ class Dispatcher:
         runs.mkdir(parents=True, exist_ok=True)
         out = open(runs / f"{key}.log", "ab")
         argv = ["claude", "-p", instr] + (extra.split() if extra else [])
-        env = dict(os.environ, DISPATCH_AGENT=key, DISPATCH_HOME=str(HOME))
+        env = dict(os.environ, DISPATCH_AGENT=agent_id(key), DISPATCH_HOME=str(HOME))
         p = subprocess.Popen(argv, cwd=path, stdout=out, stderr=subprocess.STDOUT, start_new_session=True, env=env)
         return {"launcher": "headless", "worktree": str(path), "pid": p.pid, "log": str(runs / f"{key}.log")}
 
@@ -835,6 +841,10 @@ class Dispatcher:
                 rec["status"] = "stale"
                 log(f"  WARNING {key}: running for over {self.a.max_hours}h with no merged PR; slot freed. Check it in Orca.")
                 self.mail(key, f"stale: over {self.a.max_hours}h without a merged PR")
+        for key, rec in self.state.items():  # close the Linear audit issue of every emergent agent that is no longer running
+            if is_emg(key) and rec.get("audit") and not rec.get("audit_closed") and rec["status"] in ("stale", "failed", "done"):
+                self.audit_close(rec)
+                rec["audit_closed"] = not self.a.dry_run
         active = sum(1 for k, r in self.state.items() if not is_emg(k) and r["status"] == "running")
         # emergent agents
         if not self.a.no_emergent:
