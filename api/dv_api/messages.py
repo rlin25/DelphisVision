@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field
 from dv_api.config import Config
 from dv_api.db import connect
 from dv_api.enqueue import Enqueuer, enqueue_process_message
-from dv_api.usage import read_usage
+from dv_api.usage import read_usage, seconds_until_utc_midnight
 
 log = logging.getLogger(__name__)
 
@@ -133,12 +133,28 @@ def _visitor(cookie: str | None) -> _Visitor | None:
 
 
 def _budget_refusal(session_id: uuid.UUID, config: Config) -> JSONResponse | None:
+    """429 ``at_capacity`` when the global daily cap or the session's budget is reached.
+
+    Both read as the friendly "demo is at capacity" (ghost-state-machine.md section 1 step 3,
+    ACCEPTANCE.md Script A step 8). Only new messages are refused; viewing and reviewing go on.
+    """
     with connect(autocommit=True) as conn:
         usage = read_usage(conn, session_id, config.budget)
     if usage.global_state == "at_capacity":
-        return _error(429, "at_capacity", "The demo is at capacity for today. Try again tomorrow.")
+        return _error(
+            429,
+            "at_capacity",
+            "The demo is at capacity for today. You can still explore the graph and review"
+            " pending changes; new messages open again tomorrow.",
+            seconds_until_utc_midnight(),
+        )
     if usage.state == "at_capacity":
-        return _error(429, "at_capacity", "You have used this session's demo budget.")
+        return _error(
+            429,
+            "at_capacity",
+            "The demo is at capacity for this session. You can still explore the graph and"
+            " review pending changes.",
+        )
     return None
 
 
