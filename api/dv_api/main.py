@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
-from dv_api import events, messages, sessions
+from dv_api import events, health, messages, reads, sessions
 from dv_api.config import ConfigError, config_path, load_config
 from dv_api.enqueue import enqueue_process_message
 from dv_api.memory import memory_from_config
@@ -69,5 +69,5 @@ def healthz() -> dict[str, str]:
 
 app.include_router(router)
 app.include_router(events.router, prefix=f"{BASE_PATH}/v1")
-app.include_router(sessions.router, prefix=f"{BASE_PATH}/v1")
-app.include_router(messages.router, prefix=f"{BASE_PATH}/v1")
+for module in (sessions, messages, reads, health):
+    app.include_router(module.router, prefix=f"{BASE_PATH}/v1")
