@@ -12,6 +12,6 @@ select = ["E", "F", "W", "I", "B", "UP", "ANN"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["api"]
+pythonpath = ["api", "tests"]
 addopts = "-p no:cacheprovider"
 filterwarnings = ["error"]
