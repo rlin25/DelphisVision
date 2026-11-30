@@ -34,15 +34,18 @@ services:
       context: api
       target: runtime
     # DV-020: the API validates contracts/config.yaml at startup and exits naming every bad key.
-    environment:
+    environment: &app-environment
+      DATABASE_URL: postgresql://delphisvision:${POSTGRES_PASSWORD}@postgres:5432/delphisvision
+      REDIS_URL: redis://redis:6379/0
       DV_CONFIG_PATH: /app/config.yaml
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       CLASSIFIER_MODEL: ${CLASSIFIER_MODEL:-}
       ADVERSARY_MODEL: ${ADVERSARY_MODEL:-}
       HINDSIGHT_URL: ${HINDSIGHT_URL:-}
       SLACK_CHANNEL_ID: ${SLACK_CHANNEL_ID:-}
-    volumes:
+    volumes: &app-volumes
       - ./contracts/config.yaml:/app/config.yaml:ro
+      - ./seed:/app/seed:ro  # config seed.path; the API reads the suggested prompts from it
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -62,6 +65,20 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+    healthcheck:
+      disable: true  # the image's healthcheck probes the HTTP API, which this process does not run
+    restart: unless-stopped
+
+  # Warm pool (DV-021): keeps pre-provisioned sandboxes ready and reaps stranded ones.
+  warm-pool:
+    build:
+      context: api
+      target: runtime
+    command: ["python", "-m", "dv_api.warm_pool"]
+    environment: *app-environment
+    volumes: *app-volumes
+    depends_on:
+      postgres: { condition: service_healthy }
     healthcheck:
       disable: true  # the image's healthcheck probes the HTTP API, which this process does not run
     restart: unless-stopped

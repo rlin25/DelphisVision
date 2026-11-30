@@ -1,5 +1,6 @@
 """Memory layer boundary (contracts/hindsight-adapter.md). Import from here, not from submodules."""
 
+from .factory import CLONE_SETTLE_SECONDS, memory_from_config
 from .fake import InMemoryMemoryLayer
 from .hindsight import HindsightMemoryLayer
 from .protocol import (
@@ -16,6 +17,7 @@ from .protocol import (
 )
 
 __all__ = [
+    "CLONE_SETTLE_SECONDS",
     "BankConfig",
     "Candidate",
     "DecisionVersionText",
@@ -28,4 +30,5 @@ __all__ = [
     "ObservationState",
     "Quote",
     "RetainHandle",
+    "memory_from_config",
 ]

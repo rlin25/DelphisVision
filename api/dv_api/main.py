@@ -15,8 +15,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
-from dv_api import events
+from dv_api import events, sessions
 from dv_api.config import ConfigError, config_path, load_config
+from dv_api.memory import memory_from_config
 
 BASE_PATH = "/delphisvision/api"
 
@@ -30,11 +31,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 str(config_path()),
                 [f"app.api_base_path must be {BASE_PATH!r}, the path this API is served under"],
             )
+        prompts = sessions.load_suggested_prompts(config)
     except ConfigError as exc:
         # Printed first so the reason leads the output, ahead of the server's traceback.
         print(f"Startup aborted. {exc}", file=sys.stderr, flush=True)
         raise
     app.state.config = config
+    app.state.suggested_prompts = prompts
+    app.state.memory = memory_from_config(config.hindsight)  # connects per call
     # The client connects on first use; without REDIS_URL the event stream answers 503.
     app.state.redis = events.redis_client() if os.environ.get("REDIS_URL") else None
     try:
@@ -63,3 +67,4 @@ def healthz() -> dict[str, str]:
 
 app.include_router(router)
 app.include_router(events.router, prefix=f"{BASE_PATH}/v1")
+app.include_router(sessions.router, prefix=f"{BASE_PATH}/v1")
