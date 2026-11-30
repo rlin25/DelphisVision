@@ -109,6 +109,15 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description No active session (no valid dv_session cookie, or its sandbox is not ready); call POST /session first */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Text exceeds the length cap; no model call was made */
                 413: {
                     headers: {

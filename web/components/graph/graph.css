@@ -1,5 +1,6 @@
 /* Decision graph. Values come only from design/tokens.css (DESIGN-BRIEF implementation rules).
-   Node states are minimal here; DV-061 owns full node styling, DV-068 the design system. */
+   Node states (DV-061) follow DESIGN-BRIEF rule 4: every status has a shape cue as well as a
+   color, and gold appears only on ghosts (dashed outline, ghost edge, confidence bar, badge). */
 
 .dv-graph {
   position: relative;
@@ -65,8 +66,14 @@
   padding-left: var(--dv-s2);
 }
 
+.dv-axis--proposed {
+  color: var(--dv-text-2);
+  border-left-style: dashed;
+}
+
 /* Version node card. */
 .dv-node {
+  position: relative;
   box-sizing: border-box;
   width: 100%;
   height: 100%;
@@ -104,30 +111,114 @@
   font-weight: 600;
 }
 
-/* active: solid outline in the active color */
+/* Confidence bar: a thin track with a fill set per node (--dv-conf-fill, a percentage). */
+.dv-conf {
+  display: block;
+  height: var(--dv-s1);
+  width: 60%;
+  border-radius: var(--dv-radius-sm);
+  background: var(--dv-line);
+  overflow: hidden;
+}
+.dv-conf > i {
+  display: block;
+  height: 100%;
+  width: var(--dv-conf-fill, 0%);
+  background: var(--dv-active);
+}
+
+/* active: solid outline in the active color, "active" note, confidence bar when known */
 .dv-node--active {
   border: medium solid var(--dv-active);
 }
 
-/* superseded: thin outline, faded text */
+/* superseded: thin outline, faded text, "replaced by" note (dotted supersedes edge) */
 .dv-node--superseded {
   background: var(--dv-bg);
+  border: thin solid var(--dv-line);
 }
 .dv-node--superseded .dv-node__title,
 .dv-node--superseded .dv-node__meta {
   opacity: 0.7;
 }
+.dv-node--superseded .dv-node__note {
+  color: var(--dv-superseded);
+}
 
 /* withdrawn: struck-through title and a "withdrawn" label */
 .dv-node--withdrawn {
   background: var(--dv-bg);
+  border: thin solid var(--dv-line);
 }
 .dv-node--withdrawn .dv-node__title {
   text-decoration: line-through;
+  text-decoration-color: var(--dv-withdrawn);
   color: var(--dv-text-2);
 }
 .dv-node--withdrawn .dv-node__meta {
   color: var(--dv-withdrawn);
+}
+
+/* ghost (pending): dashed gold outline, translucent fill, slow breathing pulse */
+.dv-ghost {
+  background: var(--dv-gold-soft);
+  border: medium dashed var(--dv-gold);
+  box-shadow: 0 0 var(--dv-s3) var(--dv-gold-glow);
+  animation:
+    dv-ghost-in var(--dv-t-ghost-in) var(--dv-ease) both,
+    dv-ghost-breathe var(--dv-t-pulse) ease-in-out var(--dv-t-ghost-in) infinite;
+}
+.dv-ghost .dv-ghost__ver {
+  color: var(--dv-gold);
+}
+.dv-ghost .dv-conf > i {
+  background: var(--dv-gold);
+}
+
+/* cancellation ghost: the proposal is a withdrawal, so its title is struck with a dashed line */
+.dv-ghost--cancellation .dv-node__title {
+  text-decoration: line-through dashed var(--dv-gold);
+  color: var(--dv-text-2);
+}
+
+/* competing ghosts: a numbered "⇄ 1/2" marker in the corner, one per fork branch */
+.dv-ghost__compete {
+  position: absolute;
+  top: var(--dv-s1);
+  right: var(--dv-s2);
+  padding: 0 var(--dv-s1);
+  border: thin dashed var(--dv-gold);
+  border-radius: var(--dv-radius-sm);
+  background: var(--dv-bg);
+  color: var(--dv-gold);
+  font-size: var(--dv-text-xs);
+  font-feature-settings: var(--dv-num);
+  line-height: 1.4;
+}
+.dv-ghost--competing .dv-node__title {
+  padding-right: var(--dv-s6);
+}
+
+@keyframes dv-ghost-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dv-ghost-breathe {
+  50% {
+    border-color: var(--dv-gold-glow);
+    box-shadow: 0 0 var(--dv-s1) var(--dv-gold-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-ghost {
+    animation: none;
+  }
 }
 
 .react-flow__node.selected .dv-node {
@@ -153,4 +244,10 @@
 .dv-edge--relates .react-flow__edge-path {
   stroke: var(--dv-line);
   stroke-width: 1.5;
+}
+/* ghost: links a pending ghost to the version it would revise or withdraw */
+.dv-edge--ghost .react-flow__edge-path {
+  stroke: var(--dv-gold);
+  stroke-dasharray: 5 5;
+  stroke-width: 1.8;
 }
