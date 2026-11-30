@@ -1,0 +1,9 @@
+{
+  "description": "Slack checking the Events request URL",
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Slack-Request-Timestamp": "1796169600",
+    "X-Slack-Signature": "v0=27bbdb06b4f0ea8180a4f57af278ee4bc38f49e8abd51168fa40688a364f24b2"
+  },
+  "body": "{\"token\":\"legacy-verification-token-unused\",\"challenge\":\"3eZbrw1aBm2rZgRNFdxV2595E9CY3gmdALWMmHkvFXO7tYXAYM8P\",\"type\":\"url_verification\"}"
+}

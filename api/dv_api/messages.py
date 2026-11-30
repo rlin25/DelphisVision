@@ -17,7 +17,6 @@ it for the owner sandbox, which has no cookie.
 
 import asyncio
 import logging
-import time
 import uuid
 from dataclasses import dataclass
 from typing import Literal
@@ -33,12 +32,16 @@ from pydantic import BaseModel, Field
 from dv_api.config import Config
 from dv_api.db import connect
 from dv_api.enqueue import Enqueuer, enqueue_process_message
-from dv_api.usage import read_usage, seconds_until_utc_midnight
+from dv_api.ratelimit import (
+    RATE_LIMIT_TIMEOUT_SECONDS,
+    check_message_rate_limit,
+    error_response,
+    seconds_until_next_utc_day,
+    too_many_requests,
+)
+from dv_api.usage import read_usage
 
 log = logging.getLogger(__name__)
-
-# The shared client has no socket timeout (event streams block on it), so bound our calls here.
-RATE_LIMIT_TIMEOUT_SECONDS = 1.0
 
 router = APIRouter()
 
@@ -141,16 +144,15 @@ def _budget_refusal(session_id: uuid.UUID, config: Config) -> JSONResponse | Non
     with connect(autocommit=True) as conn:
         usage = read_usage(conn, session_id, config.budget)
     if usage.global_state == "at_capacity":
-        return _error(
-            429,
+        return too_many_requests(
             "at_capacity",
             "The demo is at capacity for today. You can still explore the graph and review"
             " pending changes; new messages open again tomorrow.",
-            seconds_until_utc_midnight(),
+            seconds_until_next_utc_day(),
         )
     if usage.state == "at_capacity":
-        return _error(
-            429,
+        # The session budget never refills, so there is no wait to suggest.
+        return too_many_requests(
             "at_capacity",
             "The demo is at capacity for this session. You can still explore the graph and"
             " review pending changes.",
@@ -161,48 +163,6 @@ def _budget_refusal(session_id: uuid.UUID, config: Config) -> JSONResponse | Non
 def _store(sandbox_id: uuid.UUID, msg: MessageIn, ttl: int) -> Ingested:
     with connect(autocommit=True) as conn:
         return insert_message(conn, sandbox_id, msg, ttl)
-
-
-async def check_rate_limit(
-    r: aioredis.Redis, session_id: uuid.UUID, config: Config, now: float | None = None
-) -> int | None:
-    """Count one message for the session. Returns seconds to wait if a limit is exceeded.
-
-    Fixed windows per minute and per hour. A refused message is uncounted again, so hammering the
-    minute limit does not use up the hour.
-    """
-    limits = config.rate_limits
-    now = time.time() if now is None else now
-    windows = [
-        (60, limits.messages_per_session_per_minute),
-        (3600, limits.messages_per_session_per_hour),
-    ]
-    keys = [f"dv:rl:msg:{session_id}:{size}:{int(now // size)}" for size, _ in windows]
-    async with r.pipeline(transaction=True) as pipe:
-        for key, (size, _) in zip(keys, windows, strict=True):
-            pipe.incr(key)
-            pipe.expire(key, size + 5)
-        results = await pipe.execute()
-    counts = results[0::2]
-    waits = [
-        int(size - now % size) + 1
-        for count, (size, limit) in zip(counts, windows, strict=True)
-        if count > limit
-    ]
-    if not waits:
-        return None
-    async with r.pipeline(transaction=True) as pipe:
-        for key in keys:
-            pipe.decr(key)
-        await pipe.execute()
-    return max(waits)
-
-
-def _error(status: int, code: str, message: str, retry_after: int | None = None) -> JSONResponse:
-    body: dict[str, str | int] = {"code": code, "message": message}
-    if retry_after is not None:
-        body["retry_after_seconds"] = retry_after
-    return JSONResponse(body, status_code=status)
 
 
 @router.post(
@@ -224,23 +184,23 @@ async def post_message(
         return Response(status_code=204)
     if len(msg.text) > config.classifier.max_message_chars:
         limit = config.classifier.max_message_chars
-        return _error(413, "too_long", f"Messages are limited to {limit} characters.")
+        return error_response(413, "too_long", f"Messages are limited to {limit} characters.")
 
     visitor = await run_in_threadpool(_visitor, request.cookies.get(config.sessions.cookie_name))
     if visitor is None:
-        return _error(404, "not_found", "No active session. Start one with POST /session.")
+        return error_response(404, "not_found", "No active session. Start one with POST /session.")
 
     r: aioredis.Redis | None = state.redis
     if r is not None:
         try:
             async with asyncio.timeout(RATE_LIMIT_TIMEOUT_SECONDS):
-                wait = await check_rate_limit(r, visitor.session_id, config)
+                wait = await check_message_rate_limit(r, visitor.session_id, config)
         except (redis.RedisError, TimeoutError):
             # The budget below still caps spend, so a Redis outage does not stop the demo.
             log.warning("messages: rate limiter unavailable, allowing the message")
             wait = None
         if wait is not None:
-            return _error(429, "rate_limited", "Slow down a little.", wait)
+            return too_many_requests("rate_limited", "Slow down a little.", wait)
 
     refusal = await run_in_threadpool(_budget_refusal, visitor.session_id, config)
     if refusal is not None:

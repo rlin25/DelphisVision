@@ -8,7 +8,6 @@
 import re
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -33,11 +32,11 @@ from dv_api.usage import (
     LEDGER_KINDS,
     RETAIN_ESTIMATE_TOKENS_IN,
     RETAIN_ESTIMATE_TOKENS_OUT,
+    global_state,
     price_tokens,
     record_retain_estimate,
     record_usage,
     release_message_usage,
-    seconds_until_utc_midnight,
     usage_from_spend,
 )
 
@@ -159,6 +158,9 @@ def test_owner_sandbox_counts_toward_the_daily_cap_without_a_meter(
     assert (entry.counted, entry.session_id, entry.usage) == (True, None, None)
     assert _events(conn, slack) == []
     assert conn.execute("SELECT sum(spent_usd) FROM daily_spend").fetchone() == (Decimal(1),)
+    assert global_state(conn, CONFIG.budget) == "ok"
+    record_usage(conn, CONFIG, kind="adversary", sandbox_id=slack, cost_usd=Decimal("4"))
+    assert global_state(conn, CONFIG.budget) == "at_capacity"
 
 
 def test_unknown_kind_is_refused(ledger_db: psycopg.Connection) -> None:
@@ -212,11 +214,6 @@ def test_remaining_estimate() -> None:
     assert tight.messages_remaining_estimate == 2
     full = usage_from_spend(Decimal("0.01"), Decimal("5"), budget, 1)
     assert (full.global_state, full.messages_remaining_estimate) == ("at_capacity", 0)
-
-
-def test_cap_resets_at_utc_midnight() -> None:
-    assert seconds_until_utc_midnight(datetime(2026, 12, 2, 23, 59, 30, tzinfo=UTC)) == 30
-    assert seconds_until_utc_midnight(datetime(2026, 12, 2, 0, 0, tzinfo=UTC)) == 86400
 
 
 # ---------------------------------------------------------------- drill C7

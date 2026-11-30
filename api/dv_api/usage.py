@@ -22,7 +22,6 @@ from __future__ import annotations
 import math
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, get_args
 from uuid import UUID
@@ -147,11 +146,15 @@ def read_usage(conn: psycopg.Connection, session_id: UUID, budget: BudgetConfig)
     return usage_from_spend(spend.session, spend.today, budget, spend.messages)
 
 
-def seconds_until_utc_midnight(now: datetime | None = None) -> int:
-    """When the global daily cap resets (``daily_spend`` groups by UTC day)."""
-    now = now or datetime.now(UTC)
-    tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-    return max(1, math.ceil((tomorrow - now).total_seconds()))
+def global_state(conn: psycopg.Connection, budget: BudgetConfig) -> Literal["ok", "at_capacity"]:
+    """``at_capacity`` once today's counted spend (UTC day, ``daily_spend``) reaches
+    ``budget.global_daily_usd``. For senders with no visitor session (the Slack owner sandbox)."""
+    row = conn.execute(
+        "SELECT coalesce(sum(spent_usd), 0) FROM daily_spend"
+        " WHERE day_utc = date_trunc('day', now() AT TIME ZONE 'UTC')"
+    ).fetchone()
+    spent_today = Decimal(row[0]) if row else Decimal(0)
+    return "at_capacity" if spent_today >= Decimal(str(budget.global_daily_usd)) else "ok"
 
 
 @dataclass(frozen=True)

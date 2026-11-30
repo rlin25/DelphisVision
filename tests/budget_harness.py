@@ -69,7 +69,7 @@ def prepared_db(db_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[psycop
         yield c
 
 
-def budget_config(**budget: Any) -> Config:
+def budget_config(**budget: float | bool) -> Config:
     config = load_config(CONTRACT, ENV)
     return config.model_copy(update={"budget": config.budget.model_copy(update=budget)})
 
