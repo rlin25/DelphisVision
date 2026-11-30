@@ -1,3 +1,13 @@
 spike/out/
 __pycache__/
 *.pyc
+.env
+.ruff_cache/
+.pytest_cache/
+node_modules/
+web/.next/
+web/next-env.d.ts
+*.tsbuildinfo
+
+# Linear import state
+tools/linear-map.json
