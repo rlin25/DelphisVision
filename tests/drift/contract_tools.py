@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
+from datetime import datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -41,6 +42,20 @@ Schema = dict[str, Any]
 
 class ContractDriftError(AssertionError):
     """Code diverged from a contract."""
+
+
+# jsonschema skips date-time unless an extra package is installed, so check it here (RFC 3339).
+FORMATS = FormatChecker()
+_RFC3339 = re.compile(
+    r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})", re.ASCII
+)
+
+
+@FORMATS.checks("date-time", raises=ValueError)
+def _is_date_time(value: object) -> bool:
+    if not isinstance(value, str):
+        return True  # "type" reports non-strings.
+    return bool(_RFC3339.fullmatch(value)) and bool(datetime.fromisoformat(value.upper()))
 
 
 # ---------------------------------------------------------------------------
@@ -108,7 +123,7 @@ def _openapi_root() -> Schema:
 def openapi_validator(schema: Schema) -> Draft202012Validator:
     """Validator for one schema taken from openapi.yaml; local $refs resolve against it."""
     return Draft202012Validator(
-        {**_openapi_root(), **oas_to_jsonschema(schema)}, format_checker=FormatChecker()
+        {**_openapi_root(), **oas_to_jsonschema(schema)}, format_checker=FORMATS
     )
 
 
@@ -389,12 +404,12 @@ def _operation_drift(
 
 @cache
 def _events_validator() -> Draft202012Validator:
-    return Draft202012Validator(events_schema(), format_checker=FormatChecker())
+    return Draft202012Validator(events_schema(), format_checker=FORMATS)
 
 
 @cache
 def _classifier_validator() -> Draft202012Validator:
-    return Draft202012Validator(classifier_schema(), format_checker=FormatChecker())
+    return Draft202012Validator(classifier_schema(), format_checker=FORMATS)
 
 
 def event_errors(envelope: object) -> list[str]:
@@ -424,15 +439,17 @@ def introspect(conn: psycopg.Connection) -> Schema:
         return list(conn.execute(sql).fetchall())
 
     columns: dict[str, dict[str, tuple[str, bool, str | None]]] = {}
-    for table, column, data_type, udt, nullable, default in rows(
-        "SELECT c.table_name, c.column_name, c.data_type, c.udt_name, c.is_nullable,"
-        " c.column_default FROM information_schema.columns c"
-        " JOIN information_schema.tables t USING (table_schema, table_name)"
-        " WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'"
-        " ORDER BY c.table_name, c.ordinal_position"
+    # format_type keeps modifiers, so numeric(10,6) and numeric(10,2) differ.
+    for table, column, kind, nullable, default in rows(
+        "SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull,"
+        " pg_get_expr(d.adbin, d.adrelid) FROM pg_attribute a"
+        " JOIN pg_class c ON c.oid = a.attrelid"
+        " JOIN pg_namespace n ON n.oid = c.relnamespace"
+        " LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum"
+        " WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')"
+        " AND a.attnum > 0 AND NOT a.attisdropped ORDER BY c.relname, a.attnum"
     ):
-        kind = udt if data_type in ("USER-DEFINED", "ARRAY") else data_type
-        columns.setdefault(table, {})[column] = (kind, nullable == "YES", default)
+        columns.setdefault(table, {})[column] = (kind, nullable, default)
     enums: dict[str, list[str]] = {}
     for name, label in rows(
         "SELECT t.typname, e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid"
