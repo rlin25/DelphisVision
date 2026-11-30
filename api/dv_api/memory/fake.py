@@ -6,8 +6,15 @@ Faithful to the real server where it matters to callers:
 - a clone copies memories and observations but not observation history;
 - `delete_bank` is idempotent; recall returns distinct decisions in rank order.
 
-Test knobs: `consolidation_polls` (how many `evidence_for` calls report `gathering` before
-`ready`) and `fail` (make every call raise `MemoryLayerError` of that kind, as in an outage).
+`evidence_for` follows the real adapter's check (hindsight.py): `gathering` while the retain's
+own operation is pending; after that, `ready` once this version's marker is in the observation's
+history, or once nothing in the bank is still pending even if the marker never appears.
+
+Test knobs: `consolidation_polls` (how many `evidence_for` calls on a bank each pending operation
+lasts; every call moves all of that bank's operations one step), `stall` (operations started or
+pending while it is set do not move until it is cleared), `lose_markers` (a retain's operation
+completes but the version is never folded into the observation, so its marker never appears), and
+`fail` (make every call raise `MemoryLayerError` of that kind, as in an outage).
 """
 
 from __future__ import annotations
@@ -50,6 +57,15 @@ class _Change:
     previous_text: str
     changed_at: datetime
     facts: list[Quote]
+    # Versions whose "[D-xxx vN]" marker this history entry carries: the replaced one (in
+    # previous_text) and the new one (in the source fact), as on the real server.
+    markers: tuple[int, int]
+
+
+@dataclass
+class _Operation:
+    bank_id: str
+    polls_left: int
 
 
 @dataclass
@@ -73,8 +89,10 @@ class InMemoryMemoryLayer:
         self.consolidation_polls = consolidation_polls
         self.llm_calls_per_retain = llm_calls_per_retain
         self.fail: ErrorKind | None = None
+        self.stall = False
+        self.lose_markers = False
         self.banks: dict[str, _Bank] = {}
-        self._polls: dict[str, int] = {}
+        self._ops: dict[str, _Operation] = {}
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
 
@@ -129,19 +147,29 @@ class InMemoryMemoryLayer:
         with self._lock:
             bank = self._bank(bank_id)
             bank.llm_calls += self.llm_calls_per_retain
-            obs = bank.observations.get(v.decision_id)
-            content = retain_content(v)
-            if obs is None:
-                obs = _Observation(self._new_id("obs"), v.decision_id, content)
-                bank.observations[v.decision_id] = obs
-            else:
-                fact = Quote(text=v.text, source_message_id=v.source_message_id)
-                obs.history.append(_Change(obs.text, v.occurred_at, [fact]))
-                obs.text = content
-            obs.versions.append(v)
+            if not self.lose_markers:
+                self._fold(bank, v)
             op = self._new_id("op")
-            self._polls[op] = 0
+            # A stalled operation needs at least one step once the stall is lifted.
+            polls = max(self.consolidation_polls, 1 if self.stall else 0)
+            self._ops[op] = _Operation(bank_id, polls)
             return RetainHandle(None, op, decision_id=v.decision_id, version=v.version)
+
+    def _fold(self, bank: _Bank, v: DecisionVersionText) -> None:
+        obs = bank.observations.get(v.decision_id)
+        content = retain_content(v)
+        if obs is None:
+            obs = _Observation(self._new_id("obs"), v.decision_id, content)
+            bank.observations[v.decision_id] = obs
+        else:
+            fact = Quote(text=v.text, source_message_id=v.source_message_id)
+            replaced = obs.versions[-1].version if obs.versions else v.version
+            obs.history.append(_Change(obs.text, v.occurred_at, [fact], (replaced, v.version)))
+            obs.text = content
+        obs.versions.append(v)
+
+    def _bank_ops(self, bank_id: str) -> list[_Operation]:
+        return [op for op in self._ops.values() if op.bank_id == bank_id]
 
     # ------------------------------------------------------------------ reads
 
@@ -169,13 +197,21 @@ class InMemoryMemoryLayer:
         self._check()
         with self._lock:
             bank = self._bank(bank_id)
-            if handle.operation_id is not None:
-                seen = self._polls.get(handle.operation_id, self.consolidation_polls)
-                if seen < self.consolidation_polls:
-                    self._polls[handle.operation_id] = seen + 1
-                    return Evidence(status="gathering")
+            own = self._ops.get(handle.operation_id) if handle.operation_id else None
+            own_pending = own is not None and own.polls_left > 0
+            if not self.stall:  # each check is a step of time for every operation in the bank
+                for op in self._bank_ops(bank_id):
+                    op.polls_left = max(op.polls_left - 1, 0)
+            if own_pending:
+                return Evidence(status="gathering")
+            pending = any(op.polls_left > 0 for op in self._bank_ops(bank_id))
             obs = bank.observations.get(handle.decision_id)
-            if obs is None or not any(v.version == handle.version for v in obs.versions):
+            if obs is None:
+                return Evidence(status="gathering")
+            has_marker = any(handle.version in c.markers for c in obs.history)
+            # As the real adapter: without the marker, ready as soon as the bank is idle. A version
+            # whose marker never appears is then reported ready with the older evidence.
+            if not has_marker and pending:
                 return Evidence(status="gathering")
             return Evidence(
                 status="ready",
