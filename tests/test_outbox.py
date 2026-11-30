@@ -8,6 +8,7 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import sys
 import textwrap
@@ -226,6 +227,48 @@ def test_redis_failure_leaves_rows_unpublished(aconn: psycopg.Connection, r: red
     assert _unpublished(aconn, sbx) == 2
     assert outbox.sweep(aconn, r) >= 2
     assert _unpublished(aconn, sbx) == 0
+
+
+def test_publish_refuses_to_run_inside_an_open_transaction(
+    db: str, aconn: psycopg.Connection, r: redis.Redis
+) -> None:
+    sbx = _sandbox(aconn, r)
+    # A default (non-autocommit) connection: any earlier statement leaves a transaction open.
+    with psycopg.connect(db) as c:
+        c.execute("SELECT 1")
+        _event(c, sbx)
+        with pytest.raises(RuntimeError, match="open transaction"):
+            outbox.publish_sandbox(c, r, sbx)
+        c.rollback()
+    assert _stream(r, sbx) == []  # the uncommitted event never reached clients
+
+    # The rolled-back seq is reused, so a leaked entry would have swallowed this committed event.
+    assert _event(aconn, sbx) == [1]
+    assert outbox.publish_sandbox(aconn, r, sbx) == 1
+    assert [e["version_counter"] for e in _stream(r, sbx)] == [1]
+
+
+def test_unresponsive_redis_does_not_hold_the_publish_lock(
+    db: str, aconn: psycopg.Connection, r: redis.Redis
+) -> None:
+    sbx = _sandbox(aconn, r)
+    _event(aconn, sbx)
+    # Accepts connections (in the listen backlog) but never answers, like a stalled Redis.
+    with socket.create_server(("127.0.0.1", 0)) as stalled:
+        client = outbox.redis_client(f"redis://127.0.0.1:{stalled.getsockname()[1]}/0")
+
+        def publish() -> None:
+            with psycopg.connect(db, autocommit=True) as c, pytest.raises(redis.TimeoutError):
+                outbox.publish_sandbox(c, client, sbx)
+
+        publisher = threading.Thread(target=publish, daemon=True)
+        publisher.start()
+        publisher.join(timeout=OUTBOX_SWEEP_SECONDS * 2)
+        hung = publisher.is_alive()
+    client.close()
+    publisher.join(timeout=5)  # closing the listener frees a hung publisher, so cleanup can run
+    assert not hung
+    assert outbox.publish_sandbox(aconn, r, sbx) == 1
 
 
 def test_stream_is_trimmed_to_about_maxlen(aconn: psycopg.Connection, r: redis.Redis) -> None:
