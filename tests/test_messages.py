@@ -239,11 +239,14 @@ async def _hourly(r: aioredis.Redis, config: Config) -> None:
 def test_session_budget_and_daily_cap_answer_429(
     browser: ContractClient, db: psycopg.Connection, enqueued: FakeEnqueuer
 ) -> None:
-    db.execute("UPDATE sessions SET spent_usd = 0.15")
+    db.execute(
+        "INSERT INTO usage_ledger (session_id, kind, cost_usd)"
+        " SELECT session_id, 'classify', 0.15 FROM sessions"
+    )
     refused = browser.post(MESSAGES, json=_message())
     assert (refused.status_code, refused.json()["code"]) == (429, "at_capacity")
 
-    db.execute("UPDATE sessions SET spent_usd = 0")
+    db.execute("DELETE FROM usage_ledger")
     db.execute("INSERT INTO usage_ledger (kind, cost_usd) VALUES ('classify', 5.00)")
     refused = browser.post(MESSAGES, json=_message())
     assert (refused.status_code, refused.json()["code"]) == (429, "at_capacity")
