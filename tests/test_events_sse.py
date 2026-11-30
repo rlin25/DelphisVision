@@ -57,7 +57,9 @@ def aconn(db: str) -> Iterator[psycopg.Connection]:
 
 
 @pytest.fixture
-def base_url(db: str, r: redis.Redis, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+def base_url(
+    db: str, r: redis.Redis, config_env: None, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[str]:
     monkeypatch.setenv("SSE_HEARTBEAT_SECONDS", "0.3")
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
