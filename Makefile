@@ -26,7 +26,7 @@ ps:
 dev-image:
 	docker build -q --target dev -t $(DEV_IMAGE) api > /dev/null
 
-## Tests run against a throwaway Postgres in a uniquely named Compose project with no published
+## Tests run against a throwaway Postgres and Redis in a uniquely named Compose project with no published
 ## ports, so parallel runs on one machine never collide. The project is torn down afterward.
 test: dev-image
 	@set -e; project="dvtest-$$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"; \
@@ -34,6 +34,7 @@ test: dev-image
 	$(COMPOSE) -p "$$project" -f compose.test.yaml up -d --wait >/dev/null 2>&1; \
 	docker run --rm --network "$${project}_default" \
 	  -e DATABASE_URL=postgresql://dvtest@postgres:5432/dvtest \
+	  -e REDIS_URL=redis://redis:6379/0 \
 	  -v "$(CURDIR)":/repo -w /repo $(DEV_IMAGE) pytest
 
 lint: dev-image

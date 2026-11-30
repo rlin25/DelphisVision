@@ -40,6 +40,22 @@ services:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     restart: unless-stopped
 
+  # Outbox sweeper (DV-023): republishes event_log rows that missed their post-commit publish.
+  outbox:
+    build:
+      context: api
+      target: runtime
+    command: ["python", "-m", "dv_api.outbox"]
+    environment:
+      DATABASE_URL: postgresql://delphisvision:${POSTGRES_PASSWORD}@postgres:5432/delphisvision
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      disable: true  # the image's healthcheck probes the HTTP API, which this process does not run
+    restart: unless-stopped
+
   web:
     build:
       context: .

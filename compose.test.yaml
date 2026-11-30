@@ -1,4 +1,4 @@
-# Throwaway Postgres for `make test`. Run under a unique project name (-p), never with published
+# Throwaway Postgres and Redis for `make test`. Run under a unique project name (-p), never with published
 # ports: tests reach it over the project network. Trust auth is acceptable here because nothing
 # outside that private network can connect, and the data lives in tmpfs.
 services:
@@ -12,6 +12,15 @@ services:
       - /var/lib/postgresql/data
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "dvtest", "-d", "dvtest"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:8.2.3-alpine
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 1s
       timeout: 3s
       retries: 30
