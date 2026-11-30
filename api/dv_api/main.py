@@ -3,21 +3,38 @@
 Every route is served under BASE_PATH so the same URLs work behind Caddy
 (which forwards /delphisvision/api/* unchanged) and when the container is hit
 directly. Contract routes from contracts/openapi.yaml mount at BASE_PATH + "/v1".
+
+Startup loads and validates the runtime config (DV-020); a bad config stops the process
+with a message naming every bad key before any request is served.
 """
 
 import os
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
 from dv_api import events
+from dv_api.config import ConfigError, config_path, load_config
 
 BASE_PATH = "/delphisvision/api"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    try:
+        config = load_config()
+        if config.app.api_base_path != BASE_PATH:
+            raise ConfigError(
+                str(config_path()),
+                [f"app.api_base_path must be {BASE_PATH!r}, the path this API is served under"],
+            )
+    except ConfigError as exc:
+        # Printed first so the reason leads the output, ahead of the server's traceback.
+        print(f"Startup aborted. {exc}", file=sys.stderr, flush=True)
+        raise
+    app.state.config = config
     # The client connects on first use; without REDIS_URL the event stream answers 503.
     app.state.redis = events.redis_client() if os.environ.get("REDIS_URL") else None
     try:

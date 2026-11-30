@@ -7,7 +7,15 @@ from collections.abc import Iterator
 
 import psycopg
 import pytest
+from config_values import CONTRACT, ENV
 from psycopg.conninfo import make_conninfo
+
+
+@pytest.fixture
+def config_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The environment the app needs to start: the real contract config and its variables."""
+    for name, value in {**ENV, "DV_CONFIG_PATH": str(CONTRACT)}.items():
+        monkeypatch.setenv(name, value)
 
 
 @pytest.fixture
