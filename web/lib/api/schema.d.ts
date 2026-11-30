@@ -38,6 +38,8 @@ export interface paths {
                 /** @description Too many new sessions from this address, or the demo is at capacity */
                 429: {
                     headers: {
+                        /** @description Seconds to wait */
+                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
@@ -109,6 +111,15 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description No active session (no valid dv_session cookie, or its sandbox is not ready); call POST /session first */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
                 /** @description Text exceeds the length cap; no model call was made */
                 413: {
                     headers: {
@@ -121,6 +132,8 @@ export interface paths {
                 /** @description Rate limit, per-session budget, or global daily cap reached */
                 429: {
                     headers: {
+                        /** @description Seconds to wait */
+                        "Retry-After"?: number;
                         [name: string]: unknown;
                     };
                     content: {
@@ -176,6 +189,17 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description Message rate limit reached (a retry counts as a message), or a budget cap reached */
+                429: {
+                    headers: {
+                        /** @description Seconds to wait */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
                 };
             };
         };
@@ -382,6 +406,17 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ReviewResult"];
+                    };
+                };
+                /** @description Review action rate limit reached (rate_limits.review_actions_per_session_per_minute) */
+                429: {
+                    headers: {
+                        /** @description Seconds to wait */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
                     };
                 };
             };
