@@ -6,6 +6,7 @@ failure or 5xx; failures raise `MemoryLayerError`. 4xx is `rejected` and is not 
 
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.error
@@ -101,7 +102,7 @@ class HindsightMemoryLayer:
                 with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
                     return resp.status, _decode(resp.read())
             except urllib.error.HTTPError as e:
-                payload = _decode(e.read())
+                payload = _error_body(e)
                 if e.code in ok_statuses:
                     return e.code, payload
                 if e.code < 500:
@@ -114,7 +115,8 @@ class HindsightMemoryLayer:
                 kind = "timeout" if isinstance(e.reason, TimeoutError) else "unreachable"
                 last = MemoryLayerError(kind, f"{method} {path}: {e.reason}")
                 last.__cause__ = e
-            except OSError as e:  # connection reset mid-response and similar
+            except (OSError, http.client.HTTPException) as e:
+                # Connection reset, truncated body, or a reply that is not HTTP.
                 last = MemoryLayerError("unreachable", f"{method} {path}: {e}")
                 last.__cause__ = e
         assert last is not None
@@ -222,6 +224,9 @@ class HindsightMemoryLayer:
             if state == "pending":
                 return Evidence(status="gathering")
 
+        # Read before recall and history: checked afterwards, consolidation could finish in between
+        # and the old history would be reported as ready.
+        pending = self._bank_has_pending(bank_id)
         matches = (
             r for r in self._recall(bank_id, handle.decision_id)
             if decision_id_of(r) == handle.decision_id
@@ -237,7 +242,7 @@ class HindsightMemoryLayer:
         has_marker = any(marker in json.dumps(e) for e in entries)
         # Ready once consolidation folded this version into the observation's history, or (first
         # version of a decision, which leaves no history) once nothing is pending in the bank.
-        if not has_marker and self._bank_has_pending(bank_id):
+        if not has_marker and pending:
             return Evidence(status="gathering")
 
         entries.sort(key=lambda e: str(e.get("changed_at") or ""))
@@ -346,6 +351,14 @@ def _decode(raw: bytes) -> Any:  # noqa: ANN401 - untyped JSON
     try:
         return json.loads(raw)
     except ValueError:
+        return None
+
+
+def _error_body(error: urllib.error.HTTPError) -> Any:  # noqa: ANN401 - untyped JSON
+    """The status alone decides how an error is mapped, so an unreadable body is ignored."""
+    try:
+        return _decode(error.read())
+    except (OSError, http.client.HTTPException):
         return None
 
 
