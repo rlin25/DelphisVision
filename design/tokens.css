@@ -1,0 +1,65 @@
+/* Delphi's Vision design tokens. The web app imports this file as-is; Tailwind reads these variables. */
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Instrument+Sans:wght@400;500;600&display=swap");
+
+:root {
+  /* Surfaces (dark, cool slate) */
+  --dv-bg:        #0d1016;
+  --dv-surface:   #141922;
+  --dv-surface-2: #1b2230;   /* drawer, evidence text sits here: slightly lighter for reading */
+  --dv-line:      #2a3344;
+  --dv-line-soft: #1f2735;
+
+  /* Text */
+  --dv-text:      #e8ebf1;
+  --dv-text-2:    #aab3c4;
+  --dv-text-3:    #7c869a;   /* never below this on --dv-surface */
+
+  /* The one accent: gold. ONLY for ghosts, the pending approval, and the revision moment. */
+  --dv-gold:      #e6b04b;
+  --dv-gold-soft: rgba(230, 176, 75, 0.14);
+  --dv-gold-glow: rgba(230, 176, 75, 0.35);
+
+  /* Status (always paired with a shape cue, never color alone) */
+  --dv-active:     #5cc8b5;  /* solid outline */
+  --dv-superseded: #7c869a;  /* faded, thin outline, "replaced by" arrow */
+  --dv-withdrawn:  #c9808a;  /* struck-through title */
+  --dv-rejected:   #c9808a;  /* ghost leaves with a short shake, then gone */
+  --dv-expired:    #7c869a;  /* ghost dissolves */
+
+  /* Teams (small chips only) */
+  --dv-team-engineering: #7fb0ff;
+  --dv-team-product:     #b9a0f5;
+  --dv-team-marketing:   #f09a7e;
+  --dv-team-finance:     #86d097;
+
+  /* Type */
+  --dv-font-display: "Fraunces", Georgia, serif;
+  --dv-font-body: "Instrument Sans", system-ui, sans-serif;
+  --dv-num: "tnum" 1, "lnum" 1;           /* tabular figures for versions, confidence, dates */
+  --dv-text-xs: 0.75rem;   /* 12 */
+  --dv-text-sm: 0.8125rem; /* 13 */
+  --dv-text-md: 0.9375rem; /* 15 */
+  --dv-text-lg: 1.125rem;  /* 18 */
+  --dv-text-xl: 1.5rem;    /* 24, display */
+
+  /* Space and shape */
+  --dv-s1: 4px; --dv-s2: 8px; --dv-s3: 12px; --dv-s4: 16px; --dv-s5: 24px; --dv-s6: 32px;
+  --dv-radius: 10px;
+  --dv-radius-sm: 6px;
+
+  /* Motion: the revision sequence (see DESIGN-BRIEF.md) */
+  --dv-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --dv-t-ghost-in:   500ms;
+  --dv-t-approve:    400ms;
+  --dv-t-split:      700ms;
+  --dv-t-reroute:    800ms;
+  --dv-t-panel-flash: 900ms;
+  --dv-t-pulse:      2400ms;  /* ghost breathing */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dv-t-ghost-in: 0ms; --dv-t-approve: 0ms; --dv-t-split: 0ms;
+    --dv-t-reroute: 0ms; --dv-t-panel-flash: 0ms; --dv-t-pulse: 0ms;
+  }
+}

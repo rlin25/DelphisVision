@@ -1,0 +1,295 @@
+{
+  "company": {
+    "name": "Tidewell",
+    "blurb": "A fictional team-workspace startup, six months of decisions before its public launch.",
+    "history_days": 180
+  },
+  "notes": [
+    "days_ago is relative to the moment the seed is loaded, so the history always looks six months deep.",
+    "Dates written inside decision text (Feb 24 and so on) belong to the fictional company's calendar and are never recomputed.",
+    "Chains: D-004 launch date (moved twice), D-003 to D-016 vendor swap, D-015 withdrawn free tier.",
+    "Deliberate ambiguity: 'launch' fits D-004, D-008, D-014 and D-017. 'pricing' fits D-007, D-020 and D-024. 'budget' fits D-012, D-013 and D-021."
+  ],
+  "people": [
+    { "person_id": "P-01", "name": "Priya Nair",    "role": "CEO",                    "team": null },
+    { "person_id": "P-02", "name": "Elena Rossi",   "role": "Head of Product",        "team": "product" },
+    { "person_id": "P-03", "name": "Marcus Webb",   "role": "Engineering Lead",       "team": "engineering" },
+    { "person_id": "P-04", "name": "Sam Ito",       "role": "Finance and Operations", "team": "finance" },
+    { "person_id": "P-05", "name": "Jordan Okafor", "role": "Head of Marketing",      "team": "marketing" },
+    { "person_id": "P-06", "name": "Leo Brandt",    "role": "Backend Engineer",       "team": "engineering" },
+    { "person_id": "P-07", "name": "Dana Cho",      "role": "Product Designer",       "team": "product" }
+  ],
+  "slack_users": {
+    "_note": "Replace the keys with real Slack user IDs from the demo workspace. Unmapped users display as 'Slack user'.",
+    "U_PLACEHOLDER_ELENA": "P-02",
+    "U_PLACEHOLDER_MARCUS": "P-03",
+    "U_PLACEHOLDER_SAM": "P-04",
+    "U_PLACEHOLDER_JORDAN": "P-05"
+  },
+  "decisions": [
+    {
+      "decision_id": "D-001", "title": "Hosting and database", "team": "engineering", "owner": "P-03", "status": "active",
+      "stakeholders": ["P-06", "P-04"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 178, "author": "P-03",
+          "text": "Run on managed Postgres in a single US region; no multi-region before launch.",
+          "source_quote": "Single region, managed Postgres. Multi-region is a post-launch problem." }
+      ]
+    },
+    {
+      "decision_id": "D-002", "title": "Platform scope for v1", "team": "product", "owner": "P-02", "status": "active",
+      "stakeholders": ["P-07", "P-03"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 172, "author": "P-02",
+          "text": "Version 1 is web only; there is no mobile app at launch.",
+          "source_quote": "Web only for v1. Mobile can wait until we see how people actually use it." }
+      ]
+    },
+    {
+      "decision_id": "D-003", "title": "Billing vendor", "team": "finance", "owner": "P-04", "status": "superseded",
+      "stakeholders": ["P-03"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 165, "author": "P-04",
+          "text": "Use Stripe for subscription billing.",
+          "source_quote": "Going with Stripe for billing. Everyone on the team already knows it." }
+      ]
+    },
+    {
+      "decision_id": "D-004", "title": "Public launch date", "team": "product", "owner": "P-02", "status": "active",
+      "stakeholders": ["P-01", "P-03", "P-05"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 160, "author": "P-02",
+          "text": "Public launch is targeted for January 20.",
+          "source_quote": "Let's lock the public launch for January 20. I'll own the date." },
+        { "version": 2, "kind": "revised", "days_ago": 110, "author": "P-02",
+          "text": "Public launch moved to February 10.",
+          "source_quote": "SSO is slipping, so launch moves to Feb 10." },
+        { "version": 3, "kind": "revised", "days_ago": 45, "author": "P-02",
+          "text": "Public launch moved to February 24.",
+          "source_quote": "Security review needs another two weeks. Feb 24 it is, and I mean it this time." }
+      ]
+    },
+    {
+      "decision_id": "D-005", "title": "Brand name", "team": "marketing", "owner": "P-05", "status": "active",
+      "stakeholders": ["P-01"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 150, "author": "P-05",
+          "text": "Keep the Tidewell name; no rename before launch.",
+          "source_quote": "We keep the name. Rename talk can wait until after launch." }
+      ]
+    },
+    {
+      "decision_id": "D-006", "title": "SSO providers", "team": "engineering", "owner": "P-03", "status": "active",
+      "stakeholders": ["P-02", "P-06"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 146, "author": "P-03",
+          "text": "SSO ships in v1 for both Google and Microsoft.",
+          "source_quote": "SSO in v1, Google and Microsoft both. Enterprise buyers will ask on the first call." },
+        { "version": 2, "kind": "revised", "days_ago": 108, "author": "P-03",
+          "text": "SSO in v1 supports Google only; Microsoft follows after launch.",
+          "source_quote": "Microsoft SSO is the long pole. Google only for v1, Microsoft right after." }
+      ]
+    },
+    {
+      "decision_id": "D-007", "title": "Launch pricing", "team": "finance", "owner": "P-04", "status": "active",
+      "stakeholders": ["P-01", "P-05", "P-02"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 140, "author": "P-04",
+          "text": "The Pro plan is priced at $12 per seat per month at launch.",
+          "source_quote": "Pro at $12 per seat per month for launch. Simple and easy to remember." },
+        { "version": 2, "kind": "revised", "days_ago": 75, "author": "P-04",
+          "text": "The Pro plan is priced at $15 per seat per month at launch.",
+          "source_quote": "The margins don't work at $12. Going to $15 per seat." }
+      ]
+    },
+    {
+      "decision_id": "D-008", "title": "Launch announcement timing", "team": "marketing", "owner": "P-05", "status": "active",
+      "stakeholders": ["P-02"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 135, "author": "P-05",
+          "text": "The launch announcement goes out two weeks before launch day.",
+          "source_quote": "Announcement goes out two weeks ahead of launch so press has time to prep." }
+      ]
+    },
+    {
+      "decision_id": "D-009", "title": "Release cadence", "team": "engineering", "owner": "P-03", "status": "active",
+      "stakeholders": ["P-06"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 130, "author": "P-03",
+          "text": "Ship a release every Thursday.",
+          "source_quote": "Thursday release train, no exceptions unless it's a hotfix." }
+      ]
+    },
+    {
+      "decision_id": "D-010", "title": "Closed beta size", "team": "product", "owner": "P-02", "status": "active",
+      "stakeholders": ["P-05", "P-07"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 125, "author": "P-02",
+          "text": "The closed beta opens to 50 teams.",
+          "source_quote": "Closed beta with 50 teams. Enough signal, not enough to drown support." }
+      ]
+    },
+    {
+      "decision_id": "D-011", "title": "Transactional email", "team": "engineering", "owner": "P-06", "status": "active",
+      "stakeholders": ["P-03"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 118, "author": "P-06",
+          "text": "Send transactional email through Postmark.",
+          "source_quote": "Postmark for transactional email. Deliverability is what we need." }
+      ]
+    },
+    {
+      "decision_id": "D-012", "title": "Blog cadence", "team": "marketing", "owner": "P-05", "status": "active",
+      "stakeholders": ["P-04"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 112, "author": "P-05",
+          "text": "Publish two blog posts per week until launch.",
+          "source_quote": "Two posts a week until launch. We need the search traffic." },
+        { "version": 2, "kind": "revised", "days_ago": 50, "author": "P-05",
+          "text": "Publish one blog post per week and move the freed budget to webinars.",
+          "source_quote": "One post a week is enough. Moving that budget to webinars." }
+      ]
+    },
+    {
+      "decision_id": "D-013", "title": "Hiring plan", "team": "finance", "owner": "P-04", "status": "active",
+      "stakeholders": ["P-01", "P-03"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 105, "author": "P-04",
+          "text": "Hiring freeze until launch; up to two engineering contractors are allowed.",
+          "source_quote": "Hiring freeze until launch. Two engineering contractors are fine if we need them." }
+      ]
+    },
+    {
+      "decision_id": "D-014", "title": "Launch-day on-call", "team": "engineering", "owner": "P-03", "status": "active",
+      "stakeholders": ["P-06"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 98, "author": "P-03",
+          "text": "Two engineers are on call for the 24 hours after launch.",
+          "source_quote": "Launch day on-call is two engineers for the first 24 hours." }
+      ]
+    },
+    {
+      "decision_id": "D-015", "title": "Free tier", "team": "product", "owner": "P-02", "status": "withdrawn",
+      "stakeholders": ["P-04", "P-05"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 92, "author": "P-02",
+          "text": "Offer a free tier with 3 seats and 100 items.",
+          "source_quote": "Free tier: 3 seats, 100 items. It will drive signups." },
+        { "version": 2, "kind": "withdrawn", "days_ago": 30, "author": "P-02",
+          "text": "Withdrawn: the free tier is dropped in favor of a 14-day trial.",
+          "source_quote": "Scrap the free tier. Support load would eat us alive. Trial instead." }
+      ]
+    },
+    {
+      "decision_id": "D-016", "title": "Billing vendor switch", "team": "finance", "owner": "P-04", "status": "active",
+      "stakeholders": ["P-03", "P-06"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 80, "author": "P-04",
+          "text": "Switch billing from Stripe to Paddle so EU VAT is handled for us.",
+          "source_quote": "Paddle handles VAT as merchant of record. Switching from Stripe." }
+      ]
+    },
+    {
+      "decision_id": "D-017", "title": "Launch webinars", "team": "marketing", "owner": "P-05", "status": "active",
+      "stakeholders": ["P-02"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 70, "author": "P-05",
+          "text": "Run three webinars in the launch month.",
+          "source_quote": "Three webinars in launch month. Product, security, and a customer panel." }
+      ]
+    },
+    {
+      "decision_id": "D-018", "title": "Customer support setup", "team": "product", "owner": "P-02", "status": "active",
+      "stakeholders": ["P-07"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 66, "author": "P-02",
+          "text": "Support runs from a shared inbox with a one business day response target.",
+          "source_quote": "Shared inbox for support, one business day response target. No helpdesk tool yet." }
+      ]
+    },
+    {
+      "decision_id": "D-019", "title": "Error tracking", "team": "engineering", "owner": "P-06", "status": "active",
+      "stakeholders": ["P-03"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 60, "author": "P-06",
+          "text": "Use Sentry for error tracking; no custom tooling.",
+          "source_quote": "Sentry for error tracking. We are not building our own." }
+      ]
+    },
+    {
+      "decision_id": "D-020", "title": "Annual discount", "team": "marketing", "owner": "P-05", "status": "active",
+      "stakeholders": ["P-04"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 55, "author": "P-05",
+          "text": "The pricing page shows a 20 percent discount for annual billing.",
+          "source_quote": "Pricing page shows 20 percent off for annual. Nudges people to commit." }
+      ]
+    },
+    {
+      "decision_id": "D-021", "title": "Cloud budget", "team": "finance", "owner": "P-04", "status": "active",
+      "stakeholders": ["P-03"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 48, "author": "P-04",
+          "text": "Monthly cloud spend is capped at $4,000.",
+          "source_quote": "Cloud spend capped at $4,000 a month." },
+        { "version": 2, "kind": "revised", "days_ago": 20, "author": "P-04",
+          "text": "Monthly cloud spend is capped at $5,500.",
+          "source_quote": "Beta traffic is higher than modeled. Raising the cloud cap to $5,500." }
+      ]
+    },
+    {
+      "decision_id": "D-022", "title": "Data retention", "team": "engineering", "owner": "P-03", "status": "active",
+      "stakeholders": ["P-04"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 40, "author": "P-03",
+          "text": "Delete a workspace's data 30 days after cancellation.",
+          "source_quote": "Data is deleted 30 days after a workspace cancels." }
+      ]
+    },
+    {
+      "decision_id": "D-023", "title": "Onboarding flow", "team": "product", "owner": "P-07", "status": "active",
+      "stakeholders": ["P-02"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 35, "author": "P-07",
+          "text": "Onboarding is a five-step checklist; there is no in-app tour.",
+          "source_quote": "Five-step checklist for onboarding. No in-app tour, they never get finished." }
+      ]
+    },
+    {
+      "decision_id": "D-024", "title": "Free trial", "team": "product", "owner": "P-02", "status": "active",
+      "stakeholders": ["P-04", "P-05"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 28, "author": "P-02",
+          "text": "Offer a 14-day Pro trial with no card required.",
+          "source_quote": "14-day Pro trial, no card required." }
+      ]
+    },
+    {
+      "decision_id": "D-025", "title": "Partner program", "team": "marketing", "owner": "P-05", "status": "active",
+      "stakeholders": ["P-01"],
+      "versions": [
+        { "version": 1, "kind": "created", "days_ago": 14, "author": "P-05",
+          "text": "Defer the partner program until after launch.",
+          "source_quote": "Partner program waits until after launch. Too many moving parts right now." }
+      ]
+    }
+  ],
+  "edges": [
+    { "from": "D-016", "to": "D-003", "kind": "supersedes" },
+    { "from": "D-020", "to": "D-007", "kind": "relates" },
+    { "from": "D-024", "to": "D-015", "kind": "relates" },
+    { "from": "D-004", "to": "D-006", "kind": "relates" },
+    { "from": "D-008", "to": "D-004", "kind": "relates" },
+    { "from": "D-014", "to": "D-004", "kind": "relates" },
+    { "from": "D-017", "to": "D-004", "kind": "relates" },
+    { "from": "D-021", "to": "D-001", "kind": "relates" }
+  ],
+  "suggested_prompts": [
+    { "text": "Actually, let's push the launch to March", "hits": "D-004" },
+    { "text": "Let's go back to Stripe for billing", "hits": "D-016" },
+    { "text": "Scrap the annual discount on the pricing page", "hits": "D-020" },
+    { "text": "Raise the cloud budget to $7,000 a month", "hits": "D-021" },
+    { "text": "Bring Microsoft SSO back into v1", "hits": "D-006" },
+    { "text": "Make it two launch webinars instead of three", "hits": "D-017" }
+  ]
+}

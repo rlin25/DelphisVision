@@ -1,0 +1,105 @@
+# Delphi's Vision (mini): runtime configuration.
+# Every tunable lives here. Secrets come from the environment and are never written in this file.
+# Values marked CALIBRATE are placeholders until the Day-0 spike and the day-11 tuning pass.
+
+app:
+  public_base_url: ${PUBLIC_BASE_URL}   # https://richardslin.com
+  base_path: /delphisvision             # Next.js basePath; the demo lives only under this path, no subdomain
+  api_base_path: /delphisvision/api     # FastAPI mount; the OpenAPI /v1 paths sit under it (SSE proxy buffering off)
+  owner_demo_path: /delphisvision/live  # unlisted route showing the Slack-fed sandbox; no link from the public page
+
+llm:
+  classifier_model: ${CLASSIFIER_MODEL}      # small and fast
+  adversary_model: ${ADVERSARY_MODEL}        # may equal classifier_model
+  max_output_tokens:
+    classifier: 200
+    adversary: 120
+  timeout_seconds: 8
+  retries: 1
+
+classifier:
+  max_message_chars: 500          # longer input is rejected at ingest with 413, no model call
+  floor: 0.40                     # CALIBRATE: below this, treat as not_decision and reply that nothing looked like a decision
+  auto_apply: 0.90                # CALIBRATE: at or above this, apply without review ONLY if review_all is false
+  review_all: true                # sandbox default: every proposed change becomes a ghost and waits for a human click
+  candidates:
+    mode: recall                  # recall | all_active. Set from spike S5
+    k: 3
+    fallback: all_active          # used automatically when recall fails, times out, or resolves nothing
+    max_all_active: 40
+
+review:
+  ghost_ttl_seconds: 600
+  max_pending_ghosts_per_sandbox: 8     # at the limit, new proposals are refused with a chat reply and do not count against the meter
+  expire_sweep_seconds: 15
+
+adversary:
+  enabled: true
+  max_chars: 280
+  per_ghost: 1                    # one call per ghost, never per message
+
+hindsight:
+  base_url: ${HINDSIGHT_URL}
+  bank_prefix: dv-
+  timeout_seconds: 5
+  retries: 1
+  retain:
+    extraction_mode: verbatim     # CALIBRATE (spike S3): verbatim | concise
+    async: true
+  consolidation:
+    poll_interval_seconds: 3
+    give_up_seconds: 90           # then evidence.status = unavailable
+    trigger_after_retain: false   # set true if spike S6 shows automatic consolidation is slow
+  clone:
+    include_data: true
+    include_bank_config: true
+    include_history: true
+    warm_pool_size: 0             # raise to 5 if spike S7 shows clone is slow
+
+sandbox:
+  idle_ttl_seconds: 3600          # expires one hour after last activity
+  max_active_visitor_sandboxes: 20      # CALIBRATE from spike S9
+  provision_timeout_seconds: 10
+  sweep_seconds: 60
+
+sessions:
+  cookie_name: dv_session
+  cookie_path: /delphisvision          # keeps the cookie off the portfolio homepage
+  cookie_ttl_seconds: 86400
+  new_sessions_per_ip_per_hour: 5
+
+rate_limits:
+  messages_per_session_per_minute: 6
+  messages_per_session_per_hour: 40
+  review_actions_per_session_per_minute: 20
+
+budget:                           # CALIBRATE from spike S10
+  per_session_usd: 0.15
+  near_cap_ratio: 0.8             # meter warns at 80 percent
+  global_daily_usd: 5.00          # at the cap, "demo is at capacity" for new messages; viewing keeps working
+  count_failed_attempts: false
+
+events:
+  stream_maxlen: 1000
+  outbox_sweep_seconds: 5
+  sse_heartbeat_seconds: 15
+
+slack:
+  enabled: true
+  channel_id: ${SLACK_CHANNEL_ID}            # exactly one channel is honored
+  signing_secret_env: SLACK_SIGNING_SECRET
+  bot_token_env: SLACK_BOT_TOKEN
+  timestamp_tolerance_seconds: 300
+  owner_demo_sandbox: slack-live             # fixed sandbox fed by Slack, not a visitor sandbox
+  review_all: true
+
+monitoring:
+  synthetic_interval_seconds: 600
+  synthetic_message: "Actually, let's push the launch to March"
+  failures_before_alert: 2
+  failures_before_resting: 2
+  counted_in_budget: false
+
+seed:
+  path: seed/seed.json
+  seed_bank_id: dv-seed

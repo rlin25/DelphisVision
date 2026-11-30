@@ -1,0 +1,391 @@
+openapi: 3.0.3
+info:
+  title: Delphi's Vision API
+  version: 0.2.0
+  description: |
+    Contract for the mini version. Every write carries origin and transaction_id.
+    Visitor identity is an anonymous session cookie (dv_session); sandbox_id is never supplied by the client.
+    Events and their payloads are defined in events.schema.json. Write rules are in ghost-state-machine.md.
+servers:
+  - url: /delphisvision/api/v1
+    description: Production path behind Caddy on richardslin.com. Locally the API may also be served at /v1.
+paths:
+  /session:
+    post:
+      summary: Start or resume the visitor's sandbox
+      description: >
+        Idempotent. Without a valid dv_session cookie, creates a session and provisions a sandbox
+        (Postgres rows copied from the seed plus a Hindsight bank clone) and sets the cookie.
+        Subject to the per-IP new-session limit.
+      responses:
+        '200':
+          description: Session ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionInfo' }
+        '429':
+          description: Too many new sessions from this address, or the demo is at capacity
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Demo is resting (health check failing) or provisioning failed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /messages:
+    post:
+      summary: Submit a message from the simulated chat or the Slack adapter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MessageIn' }
+      responses:
+        '202':
+          description: Accepted and queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageAccepted' }
+        '200':
+          description: Duplicate transaction_id, original result returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageAccepted' }
+        '204':
+          description: Dropped because origin is system
+        '413':
+          description: Text exceeds the length cap; no model call was made
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Rate limit, per-session budget, or global daily cap reached
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /messages/{message_id}/retry:
+    post:
+      summary: Retry a failed message. A failed attempt does not count against the usage meter.
+      parameters:
+        - { name: message_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '202': { description: Re-queued }
+        '404': { description: Unknown message }
+        '409': { description: Message is not in a failed state }
+  /events:
+    get:
+      summary: Server-sent event stream for the visitor's sandbox
+      description: >
+        Envelope and payloads are defined in events.schema.json. The SSE id is the event_id.
+        Supports Last-Event-ID to resume from the Redis stream. If the stream no longer holds
+        the requested ID, the server sends an event of type system.resync and the client refetches /graph.
+      parameters:
+        - { name: Last-Event-ID, in: header, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /graph:
+    get:
+      summary: Full snapshot of the sandbox graph
+      responses:
+        '200':
+          description: Snapshot; last_event_id says where to resume the stream
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphSnapshot' }
+  /decisions/{decision_id}:
+    get:
+      summary: One decision with its versions, evidence, people and relations
+      parameters:
+        - { name: decision_id, in: path, required: true, schema: { type: string, pattern: '^D-[0-9]{3,}$' } }
+      responses:
+        '200':
+          description: Decision detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisionDetail' }
+        '404': { description: Unknown decision }
+  /reviews/{ghost_id}:
+    post:
+      summary: Approve or reject a ghost
+      parameters:
+        - { name: ghost_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewIn' }
+      responses:
+        '200':
+          description: Applied (or duplicate; the first result is returned)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewResult' }
+        '409':
+          description: Ghost already resolved, expired, replaced by a competing approval, or its target moved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewResult' }
+        '404': { description: Unknown ghost }
+  /usage:
+    get:
+      summary: Usage meter for the current visitor
+      responses:
+        '200':
+          description: Meter state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Usage' }
+  /health:
+    get:
+      summary: Health panel data
+      responses:
+        '200':
+          description: Queue depth, latency, degraded flags
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+  /slack/events:
+    post:
+      summary: Slack Events API endpoint
+      description: Signature verified. See slack-contract.md. Acknowledges within 3 seconds; processing is asynchronous.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Acknowledged (also the url_verification challenge response) }
+        '401': { description: Bad or stale signature }
+  /slack/interactivity:
+    post:
+      summary: Slack button callbacks
+      description: Signature verified. Form-encoded body with one field, payload, holding JSON. See slack-contract.md.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [payload]
+              properties:
+                payload: { type: string }
+      responses:
+        '200': { description: Acknowledged }
+        '401': { description: Bad or stale signature }
+components:
+  schemas:
+    Origin:
+      type: string
+      enum: [external, system]
+      description: system means produced by Delphi itself and must be dropped by ingest.
+    Team:
+      type: string
+      enum: [product, engineering, marketing, finance]
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [rate_limited, session_limit, at_capacity, too_long, resting, not_found, conflict, bad_request, unavailable]
+        message: { type: string }
+        retry_after_seconds: { type: integer }
+    SessionInfo:
+      type: object
+      required: [usage, suggested_prompts, demo_state]
+      properties:
+        usage: { $ref: '#/components/schemas/Usage' }
+        suggested_prompts:
+          type: array
+          items: { type: string }
+        demo_state: { type: string, enum: [live, resting] }
+        sandbox_expires_at: { type: string, format: date-time }
+    MessageIn:
+      type: object
+      required: [source, author_id, text, transaction_id, origin]
+      properties:
+        source: { type: string, enum: [slack, sim] }
+        channel_id: { type: string }
+        author_id: { type: string }
+        text: { type: string, minLength: 1, maxLength: 500 }
+        transaction_id: { type: string, format: uuid }
+        origin: { $ref: '#/components/schemas/Origin' }
+        slack_ts:
+          type: string
+          description: "Slack message timestamp; used as the Hindsight source ID"
+    MessageAccepted:
+      type: object
+      required: [message_id, status]
+      properties:
+        message_id: { type: string, format: uuid }
+        status: { type: string, enum: [queued, processing, processed, failed, dropped] }
+    ReviewIn:
+      type: object
+      required: [action, transaction_id, origin]
+      properties:
+        action: { type: string, enum: [approve, reject] }
+        transaction_id: { type: string, format: uuid }
+        origin: { $ref: '#/components/schemas/Origin' }
+        actor_id: { type: string, description: "Slack user ID, or the sim chat visitor ID" }
+    ReviewResult:
+      type: object
+      required: [ghost_id, result]
+      properties:
+        ghost_id: { type: string }
+        result:
+          type: string
+          enum: [applied, rejected, conflict, expired, target_moved, lost_to_competing, duplicate]
+        decision_id: { type: string, nullable: true }
+        version: { type: integer, nullable: true }
+    Decision:
+      type: object
+      required: [decision_id, title, team, status, current_version]
+      properties:
+        decision_id: { type: string, pattern: '^D-[0-9]{3,}$' }
+        title: { type: string }
+        team: { $ref: '#/components/schemas/Team' }
+        status: { type: string, enum: [active, superseded, withdrawn] }
+        current_version: { type: integer, minimum: 1 }
+        owner_id: { type: string, nullable: true }
+    DecisionVersion:
+      type: object
+      required: [decision_id, version, kind, text, created_at]
+      properties:
+        decision_id: { type: string }
+        version: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [created, revised, withdrawn] }
+        text: { type: string }
+        confidence: { type: number, nullable: true }
+        author_id: { type: string, nullable: true }
+        source_message_id: { type: string, nullable: true }
+        source_quote: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    Edge:
+      type: object
+      required: [from, to, kind]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        kind: { type: string, enum: [supersedes, relates] }
+    Person:
+      type: object
+      required: [person_id, name, role]
+      properties:
+        person_id: { type: string }
+        name: { type: string }
+        role: { type: string }
+        team:
+          type: string
+          nullable: true
+          enum: [product, engineering, marketing, finance]
+    Ghost:
+      type: object
+      required: [ghost_id, kind, message_id, confidence, expires_at, status]
+      properties:
+        ghost_id: { type: string }
+        kind: { type: string, enum: [new_decision, revision, cancellation] }
+        target_decision_id: { type: string, nullable: true }
+        base_version: { type: integer, nullable: true }
+        message_id: { type: string, format: uuid }
+        proposed_text: { type: string }
+        proposed_title: { type: string, nullable: true }
+        proposed_team:
+          type: string
+          nullable: true
+          enum: [product, engineering, marketing, finance]
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        adversary_challenge: { type: string, nullable: true }
+        competing_with:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [pending, approved, rejected, expired, lost_to_competing, target_moved] }
+        expires_at: { type: string, format: date-time }
+    GraphSnapshot:
+      type: object
+      required: [decisions, versions, edges, ghosts, last_event_id]
+      description: >
+        One graph node per entry in versions, chained within a decision by version number.
+        edges holds cross-decision links only. ghosts holds pending ghosts.
+      properties:
+        decisions:
+          type: array
+          items: { $ref: '#/components/schemas/Decision' }
+        versions:
+          type: array
+          items: { $ref: '#/components/schemas/DecisionVersion' }
+        edges:
+          type: array
+          items: { $ref: '#/components/schemas/Edge' }
+        ghosts:
+          type: array
+          items: { $ref: '#/components/schemas/Ghost' }
+        last_event_id: { type: string }
+    DecisionDetail:
+      type: object
+      required: [decision, versions]
+      properties:
+        decision: { $ref: '#/components/schemas/Decision' }
+        versions:
+          type: array
+          items: { $ref: '#/components/schemas/DecisionVersion' }
+        evidence:
+          type: array
+          description: One entry per version, newest first.
+          items:
+            type: object
+            required: [version, status]
+            properties:
+              version: { type: integer }
+              status: { type: string, enum: [gathering, ready, unavailable] }
+              reconciled: { type: boolean, nullable: true }
+              quotes:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    text: { type: string }
+                    source_message_id: { type: string }
+              history:
+                type: array
+                items: { type: object }
+        people:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Person' }
+              - type: object
+                properties:
+                  involvement: { type: string, enum: [owner, author, stakeholder] }
+        related:
+          type: array
+          items: { $ref: '#/components/schemas/Edge' }
+        pending_ghosts:
+          type: array
+          items: { $ref: '#/components/schemas/Ghost' }
+    Usage:
+      type: object
+      required: [used_usd, limit_usd, state]
+      properties:
+        used_usd: { type: number }
+        limit_usd: { type: number }
+        fraction_used: { type: number, minimum: 0 }
+        state: { type: string, enum: [ok, near_cap, at_capacity] }
+        messages_remaining_estimate: { type: integer }
+        global_state: { type: string, enum: [ok, at_capacity] }
+    Health:
+      type: object
+      properties:
+        queue_depth: { type: integer }
+        p95_latency_ms: { type: integer }
+        memory_layer: { type: string, enum: [ok, slow, down] }
+        model_provider: { type: string, enum: [ok, slow, down] }
+        slack: { type: string, enum: [ok, degraded, disabled] }
+        demo_state: { type: string, enum: [live, resting] }
+        reconciliation_flags: { type: integer }
+        last_synthetic_check: { type: string, format: date-time }
+        last_synthetic_ok: { type: boolean }

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delphi's Vision reference mock</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--dv-bg);color:var(--dv-text);font:400 var(--dv-text-md)/1.45 var(--dv-font-body);font-feature-settings:var(--dv-num);height:100vh;display:grid;grid-template-rows:52px 1fr 92px;overflow:hidden}
+header{display:flex;align-items:center;gap:var(--dv-s4);padding:0 var(--dv-s5);border-bottom:1px solid var(--dv-line-soft)}
+.brand{font:600 var(--dv-text-lg) var(--dv-font-display);letter-spacing:.01em}
+.brand i{color:var(--dv-gold);font-style:normal}
+.sub{color:var(--dv-text-3);font-size:var(--dv-text-sm)}
+.sp{flex:1}
+.btn{background:transparent;border:1px solid var(--dv-line);color:var(--dv-text-2);border-radius:var(--dv-radius-sm);padding:6px 12px;font:500 var(--dv-text-sm) var(--dv-font-body);cursor:pointer}
+.btn:hover{border-color:var(--dv-text-3);color:var(--dv-text)}
+.btn.gold{border-color:var(--dv-gold);color:var(--dv-gold)}
+.btn.gold.solid{background:var(--dv-gold);color:#1a1405}
+main{display:grid;grid-template-columns:300px 1fr 340px;min-height:0}
+.chat{border-right:1px solid var(--dv-line-soft);padding:var(--dv-s4);display:flex;flex-direction:column;gap:var(--dv-s3);background:var(--dv-surface)}
+.h{font:500 var(--dv-text-xs) var(--dv-font-body);letter-spacing:.08em;text-transform:uppercase;color:var(--dv-text-3)}
+.msg{background:var(--dv-surface-2);border-radius:var(--dv-radius);padding:var(--dv-s3);font-size:var(--dv-text-sm)}
+.msg b{display:block;font-weight:600;margin-bottom:2px}
+.msg.sys{background:transparent;border:1px solid var(--dv-line);color:var(--dv-text-2)}
+.pending{border:1px solid var(--dv-gold);background:var(--dv-gold-soft);border-radius:var(--dv-radius);padding:var(--dv-s3);font-size:var(--dv-text-sm)}
+.pending .row{display:flex;gap:var(--dv-s2);margin-top:var(--dv-s3);align-items:center}
+.pending .cd{margin-left:auto;color:var(--dv-gold);font-size:var(--dv-text-xs)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.chip{border:1px solid var(--dv-line);border-radius:999px;padding:4px 10px;font-size:var(--dv-text-xs);color:var(--dv-text-2)}
+.input{border:1px solid var(--dv-line);border-radius:var(--dv-radius);padding:10px 12px;color:var(--dv-text-3);font-size:var(--dv-text-sm)}
+.stage{position:relative;background:radial-gradient(900px 500px at 60% 40%,#121823 0%,var(--dv-bg) 70%)}
+svg{width:100%;height:100%;display:block}
+.lane{fill:var(--dv-text-3);font:500 11px var(--dv-font-body);letter-spacing:.08em;text-transform:uppercase}
+.edge{stroke:var(--dv-line);stroke-width:1.5;fill:none}
+.edge.chain{stroke:var(--dv-active);stroke-opacity:.5}
+.edge.ghost{stroke:var(--dv-gold);stroke-dasharray:5 5;stroke-width:1.8}
+.edge.sup{stroke:var(--dv-text-3);stroke-dasharray:2 4}
+.card{fill:var(--dv-surface);stroke-width:1.5}
+.n-active .card{stroke:var(--dv-active)}
+.n-sup .card{stroke:var(--dv-line);fill:#11161e}
+.n-sup text{opacity:.55}
+.n-wd .card{stroke:var(--dv-line);fill:#11161e}
+.n-wd .t{text-decoration:line-through;opacity:.6}
+.n-sel .card{stroke:var(--dv-text);stroke-width:2}
+.n-ghost .card{fill:var(--dv-gold-soft);stroke:var(--dv-gold);stroke-dasharray:6 5;animation:breathe var(--dv-t-pulse) ease-in-out infinite;filter:drop-shadow(0 0 10px var(--dv-gold-glow))}
+@keyframes breathe{50%{fill-opacity:.55;stroke-opacity:.7}}
+.t{fill:var(--dv-text);font:500 13px var(--dv-font-body)}
+.m{fill:var(--dv-text-2);font:400 11px var(--dv-font-body);font-feature-settings:var(--dv-num)}
+.ver{font:600 11px var(--dv-font-body);fill:var(--dv-text-2)}
+.gold{fill:var(--dv-gold)}
+.drawer{border-left:1px solid var(--dv-line-soft);background:var(--dv-surface-2);padding:var(--dv-s5);overflow:auto}
+.drawer h2{font:600 var(--dv-text-xl)/1.15 var(--dv-font-display);margin:var(--dv-s2) 0 var(--dv-s2)}
+.tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:var(--dv-text-xs);border:1px solid currentColor}
+.link{position:relative;padding:0 0 var(--dv-s5) var(--dv-s5);border-left:1px solid var(--dv-line)}
+.link::before{content:"";position:absolute;left:-5px;top:4px;width:9px;height:9px;border-radius:50%;background:var(--dv-active)}
+.link.g::before{background:var(--dv-bg);border:1.5px dashed var(--dv-gold)}
+.link .v{font-weight:600;font-size:var(--dv-text-sm)}
+.link q{quotes:none;display:block;color:var(--dv-text);font:italic 400 var(--dv-text-md)/1.4 var(--dv-font-display);margin:4px 0}
+.link small{color:var(--dv-text-3)}
+.conf{height:4px;border-radius:2px;background:var(--dv-line);margin-top:6px;width:120px}.conf i{display:block;height:100%;border-radius:2px;background:var(--dv-gold)}
+footer{border-top:1px solid var(--dv-line-soft);background:var(--dv-surface);padding:var(--dv-s3) var(--dv-s5)}
+.tl{position:relative;height:44px;margin-top:6px}
+.tl .ax{position:absolute;left:0;right:0;top:22px;height:1px;background:var(--dv-line)}
+.dot{position:absolute;top:17px;width:11px;height:11px;border-radius:50%;background:var(--dv-active);transform:translateX(-50%)}
+.dot.s{background:var(--dv-text-3)}.dot.g{background:var(--dv-bg);border:1.5px dashed var(--dv-gold);box-shadow:0 0 8px var(--dv-gold-glow)}
+.dl{position:absolute;top:30px;font-size:10px;color:var(--dv-text-3);transform:translateX(-50%);white-space:nowrap}
+/* Replay: toggling .play on <body> runs the revision sequence; reduced motion zeroes every duration. */
+.new,.approved{opacity:0}
+body.play .ghostgrp{animation:in var(--dv-t-ghost-in) var(--dv-ease) both}
+body.play .approved{animation:in var(--dv-t-split) var(--dv-ease) calc(var(--dv-t-ghost-in)+var(--dv-t-approve)+400ms) both}
+body.play .ghostgrp.out{animation:out var(--dv-t-approve) ease calc(var(--dv-t-ghost-in)+400ms) forwards}
+body.play .flash{animation:flash var(--dv-t-panel-flash) ease calc(var(--dv-t-ghost-in)+var(--dv-t-approve)+var(--dv-t-split)+600ms) both}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes out{to{opacity:0}}
+@keyframes flash{0%{box-shadow:inset 0 0 0 1px var(--dv-gold),0 0 24px var(--dv-gold-glow)}100%{box-shadow:none}}
+</style></head>
+<body>
+<header><span class="brand">Delphi's <i>Vision</i></span><span class="sub">Tidewell · six months of decisions</span><span class="sp"></span><span class="sub">demo sandbox · resets after 1 h idle</span><button class="btn" id="replay">↻ Replay</button></header>
+<main>
+ <aside class="chat">
+  <div class="h">Team chat (simulated)</div>
+  <div class="msg"><b>You</b>Honestly let's push the public launch to mid-March, billing isn't ready.</div>
+  <div class="msg sys">Looks like a change to <b style="display:inline">Public launch date</b>. I've drafted a proposal for you to review.</div>
+  <div class="pending ghostgrp"><div class="h" style="color:var(--dv-gold)">Proposed · v4</div>
+   <div style="margin-top:4px">Public launch moves to mid-March.</div>
+   <div class="row"><button class="btn gold solid">Approve</button><button class="btn">Reject</button><span class="cd">expires in 9:41</span></div></div>
+  <div class="chips"><span class="chip">Move the launch date</span><span class="chip">Drop the free tier</span><span class="chip">Switch billing vendor</span></div>
+  <div class="input">Type a decision change… (500 characters)</div>
+ </aside>
+ <section class="stage">
+  <svg viewBox="0 0 900 560" preserveAspectRatio="xMidYMid meet" aria-label="Decision graph">
+   <text class="lane" x="60" y="72">Engineering</text><text class="lane" x="60" y="190">Product</text><text class="lane" x="60" y="345">Marketing</text><text class="lane" x="60" y="485">Finance</text>
+   <path class="edge sup" d="M240 120 C 290 120, 160 175, 150 205"/>
+   <path class="edge chain" d="M240 240 L270 240"/><path class="edge chain" d="M450 240 L480 240"/>
+   <path class="edge ghost ghostgrp" d="M660 240 L690 240"/>
+   <path class="edge" d="M240 390 C 340 390, 360 300, 360 275" opacity=".7"/>
+   <g class="n-sup" transform="translate(60,90)"><rect class="card" width="180" height="60" rx="10"/><text class="t" x="14" y="26">Billing vendor</text><text class="m" x="14" y="45">v2 · replaced by D-009</text></g>
+   <g class="n-sup" transform="translate(60,205)"><rect class="card" width="180" height="70" rx="10"/><text class="t" x="14" y="26">Public launch date</text><text class="ver" x="14" y="48">v1</text><text class="m" x="34" y="48">Oct 12</text></g>
+   <g class="n-sup" transform="translate(270,205)"><rect class="card" width="180" height="70" rx="10"/><text class="t" x="14" y="26">Public launch date</text><text class="ver" x="14" y="48">v2</text><text class="m" x="34" y="48">Dec 9 · after beta</text></g>
+   <g class="n-active n-sel" transform="translate(480,205)"><rect class="card" width="180" height="70" rx="10"/><text class="t" x="14" y="26">Public launch date</text><text class="ver" x="14" y="48">v3</text><text class="m" x="34" y="48">Jan 6 · live today</text><rect x="14" y="58" width="80" height="4" rx="2" fill="#2a3344"/><rect x="14" y="58" width="62" height="4" rx="2" fill="var(--dv-active)"/></g>
+   <g class="n-ghost ghostgrp" transform="translate(690,205)"><rect class="card" width="180" height="70" rx="10"/><text class="t" x="14" y="26">Public launch date</text><text class="ver gold" x="14" y="48">v4 ?</text><text class="m" x="42" y="48">proposed · mid-March</text></g>
+   <g class="n-active" transform="translate(60,360)"><rect class="card" width="180" height="60" rx="10"/><text class="t" x="14" y="26">Launch campaign</text><text class="m" x="14" y="45">v1 · marketing</text></g>
+   <g class="n-wd" transform="translate(60,500)"><rect class="card" width="180" height="48" rx="10"/><text class="t" x="14" y="29">Free tier</text><text class="m" x="100" y="29">withdrawn</text></g>
+  </svg>
+ </section>
+ <aside class="drawer flash">
+  <span class="tag" style="color:var(--dv-team-product)">Product</span> <span class="tag" style="color:var(--dv-active)">Active · v3</span>
+  <h2>Public launch date</h2>
+  <div class="sub">3 versions · owner Priya · confidence</div><div class="conf"><i style="width:78%"></i></div>
+  <div class="h" style="margin:var(--dv-s5) 0 var(--dv-s3)">Provenance chain</div>
+  <div class="link g"><div class="v gold">v4 · proposed</div><q>“push the public launch to mid-March, billing isn't ready”</q><small>You, just now · awaiting approval</small></div>
+  <div class="link"><div class="v">v3 · Jan 6</div><q>“Launch Feb 2, no more slips.”</q><small>Priya, #launch · changed from Dec 9</small></div>
+  <div class="link"><div class="v">v2 · Dec 9</div><q>“Let's launch right after the beta wraps.”</q><small>Marcus, #product · changed from Oct 12</small></div>
+  <div class="link" style="border-left-color:transparent"><div class="v">v1 · Oct 12</div><q>“Target the second week of October.”</q><small>Priya, #product · created</small></div>
+ </aside>
+</main>
+<footer><div class="h">Timeline · 180 days</div><div class="tl"><div class="ax"></div>
+ <span class="dot s" style="left:6%"></span><span class="dl" style="left:6%">Oct 12</span>
+ <span class="dot s" style="left:38%"></span><span class="dl" style="left:38%">Dec 9</span>
+ <span class="dot" style="left:62%"></span><span class="dl" style="left:62%">Jan 6</span>
+ <span class="dot g" style="left:93%"></span><span class="dl" style="left:93%;color:var(--dv-gold)">now</span></div></footer>
+<script>
+const b=document.body;document.getElementById('replay').onclick=()=>{b.classList.remove('play');void b.offsetWidth;b.classList.add('play')};
+</script>
+</body></html>

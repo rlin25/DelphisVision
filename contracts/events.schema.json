@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "delphis-vision/events.schema.json",
+  "title": "Graph event envelope (SSE data field)",
+  "description": "SSE id equals event_id, which is the Redis stream entry ID. version_counter is event_log.seq: monotonic per sandbox, gap-free, assigned in the same transaction as the change. Clients drop any event whose version_counter is not greater than the last one applied. Per-decision ordering is payload.version.",
+  "type": "object",
+  "required": ["event_id", "sandbox_id", "type", "version_counter", "origin", "transaction_id", "ts", "payload"],
+  "properties": {
+    "event_id": { "type": "string" },
+    "sandbox_id": { "type": "string" },
+    "type": {
+      "type": "string",
+      "enum": [
+        "decision.created",
+        "decision.revised",
+        "decision.withdrawn",
+        "ghost.proposed",
+        "ghost.competing",
+        "ghost.rejected",
+        "ghost.expired",
+        "adversary.challenge",
+        "evidence.ready",
+        "message.failed",
+        "usage.updated",
+        "system.degraded",
+        "system.resync"
+      ]
+    },
+    "version_counter": { "type": "integer", "minimum": 1 },
+    "origin": { "type": "string", "enum": ["external", "system"] },
+    "transaction_id": { "type": "string", "format": "uuid" },
+    "ts": { "type": "string", "format": "date-time" },
+    "caused_by_visitor": {
+      "type": "boolean",
+      "description": "True when the visitor's own approval caused this event. Client jumps selection to the new version only in that case."
+    },
+    "payload": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "decision.created" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/DecisionPayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "decision.revised" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/RevisedPayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "decision.withdrawn" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/WithdrawnPayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "enum": ["ghost.proposed", "ghost.competing"] } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/GhostPayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "enum": ["ghost.rejected", "ghost.expired"] } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/GhostResolvedPayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "adversary.challenge" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/AdversaryPayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "evidence.ready" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/EvidencePayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "message.failed" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/FailedPayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "usage.updated" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/UsagePayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "system.degraded" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/DegradedPayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "system.resync" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/ResyncPayload" } } }
+    }
+  ],
+  "$defs": {
+    "DecisionPayload": {
+      "type": "object",
+      "required": ["decision_id", "title", "team", "version"],
+      "properties": {
+        "decision_id": { "type": "string" },
+        "title": { "type": "string" },
+        "team": { "type": "string", "enum": ["product", "engineering", "marketing", "finance"] },
+        "version": { "type": "integer", "minimum": 1 },
+        "owner": { "type": ["string", "null"] },
+        "source_message_id": { "type": "string" }
+      }
+    },
+    "RevisedPayload": {
+      "type": "object",
+      "required": ["decision_id", "version", "previous_version", "text", "ghost_id"],
+      "properties": {
+        "decision_id": { "type": "string" },
+        "version": { "type": "integer", "minimum": 2 },
+        "previous_version": { "type": "integer", "minimum": 1 },
+        "text": { "type": "string" },
+        "ghost_id": { "type": "string" },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "source_message_id": { "type": "string" }
+      }
+    },
+    "WithdrawnPayload": {
+      "type": "object",
+      "required": ["decision_id", "version", "ghost_id"],
+      "properties": {
+        "decision_id": { "type": "string" },
+        "version": { "type": "integer" },
+        "ghost_id": { "type": "string" },
+        "source_message_id": { "type": "string" }
+      }
+    },
+    "GhostPayload": {
+      "type": "object",
+      "required": ["ghost_id", "kind", "message_id", "confidence", "expires_at"],
+      "properties": {
+        "ghost_id": { "type": "string" },
+        "kind": { "type": "string", "enum": ["new_decision", "revision", "cancellation"] },
+        "target_decision_id": { "type": ["string", "null"] },
+        "message_id": { "type": "string" },
+        "base_version": { "type": ["integer", "null"], "minimum": 1 },
+        "proposed_text": { "type": "string" },
+        "proposed_title": { "type": ["string", "null"] },
+        "proposed_team": { "type": ["string", "null"], "enum": ["product", "engineering", "marketing", "finance", null] },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "competing_with": { "type": "array", "items": { "type": "string" }, "description": "Other pending ghost IDs on the same target. Empty when no longer competing." },
+        "expires_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "GhostResolvedPayload": {
+      "type": "object",
+      "required": ["ghost_id", "reason"],
+      "properties": {
+        "ghost_id": { "type": "string" },
+        "reason": { "type": "string", "enum": ["rejected", "expired_never_reviewed", "lost_to_competing", "target_moved"] }
+      }
+    },
+    "AdversaryPayload": {
+      "type": "object",
+      "required": ["ghost_id", "challenge"],
+      "properties": {
+        "ghost_id": { "type": "string" },
+        "challenge": { "type": "string", "maxLength": 280 }
+      }
+    },
+    "EvidencePayload": {
+      "type": "object",
+      "required": ["decision_id", "quotes"],
+      "properties": {
+        "decision_id": { "type": "string" },
+        "quotes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "source_message_id"],
+            "properties": {
+              "text": { "type": "string" },
+              "source_message_id": { "type": "string" }
+            }
+          }
+        },
+        "reconciled": { "type": "boolean", "description": "False if Postgres and Hindsight disagree. Client shows a flag." }
+      }
+    },
+    "FailedPayload": {
+      "type": "object",
+      "required": ["message_id", "reason"],
+      "properties": {
+        "message_id": { "type": "string" },
+        "reason": { "type": "string", "enum": ["timeout", "memory_layer_down", "model_error"] },
+        "retryable": { "type": "boolean" }
+      }
+    },
+    "UsagePayload": {
+      "type": "object",
+      "required": ["used", "limit", "state"],
+      "properties": {
+        "used": { "type": "number" },
+        "limit": { "type": "number" },
+        "state": { "type": "string", "enum": ["ok", "near_cap", "at_capacity"] }
+      }
+    },
+    "ResyncPayload": {
+      "type": "object",
+      "required": ["reason"],
+      "properties": {
+        "reason": { "type": "string", "enum": ["stream_trimmed", "sandbox_reprovisioned"] }
+      },
+      "description": "Sent when Last-Event-ID is no longer in the stream. The client discards local state and refetches GET /graph."
+    },
+    "DegradedPayload": {
+      "type": "object",
+      "required": ["component", "state"],
+      "properties": {
+        "component": { "type": "string", "enum": ["memory_layer", "model_provider", "queue"] },
+        "state": { "type": "string", "enum": ["ok", "slow", "down"] }
+      }
+    }
+  }
+}
