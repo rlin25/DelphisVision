@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from common import (API, BASE, CONSOL_WAIT, OUT, POLL_S, PREFIX, build_seed_bank, call, consolidate, consolidated_at,
+from common import (API, BASE, CONSOL_WAIT, OUT, POLL_S, PREFIX, build_seed_bank, call, consolidate, consolidated_at, delete_and_wait, wait_operation, pending_operations, llm_total,
                     create_bank, delete_bank, bank_exists, delta_calls, delta_tokens, docker_mem_mb, find_key,
                     first_list_of_dicts, item_id, llm_snapshot, median, pct, record, recall, retain, retained_ids,
                     revision_cases, say, seed_items, snap_delta, top_candidates, wait_idle)
@@ -30,22 +30,20 @@ def ensure_seed_bank():
 
 
 def do_clone(src, dst, timeout=120):
-    """Clone with query parameters first, then as a JSON body. Returns (resp, 'query'|'body', total_seconds)."""
+    """Clone with query parameters first, then as a JSON body. The clone is asynchronous (HTTP 202 plus an operation id), so wait for the
+    operation to finish. Returns (resp, 'query'|'body', total_seconds); resp.op_state is completed, failed, timeout or none."""
     params = {"target_bank_id": dst, "include_data": True, "include_bank_config": True, "include_history": True}
     t0 = time.perf_counter()
     r, how = call("POST", f"/banks/{src}/clone", params=params, timeout=timeout), "query"
     if r.status in (400, 404, 405, 415, 422):
         r, how = call("POST", f"/banks/{src}/clone", body=params, timeout=timeout), "body"
-    op = find_key(r.data, ["operation_id"]) if r.ok and r.data is not None else None
+    op = r.data.get("operation_id") if r.ok and isinstance(r.data, dict) else None
+    r.op_state, r.op_final = "none", None
     if op:
-        end = time.time() + timeout
-        while time.time() < end:
-            s = call("GET", f"/banks/{src}/operations/{op}")
-            if s.ok and re.search(r"complet|succe|done|finished", s.raw, re.I):
-                break
-            if s.ok and re.search(r"fail|error|cancel", s.raw, re.I):
-                break
-            time.sleep(POLL_S)
+        r.op_state, fin = wait_operation([src, dst], op, timeout)
+        r.op_final = fin.raw[:400] if fin is not None else None
+    elif r.ok:
+        r.op_state = "completed" if bank_exists(dst) else "failed"
     return r, how, round(time.perf_counter() - t0, 3)
 
 
@@ -213,6 +211,32 @@ def find_observation(bank, query="Public launch date"):
     return item_id(pick) if pick else None
 
 
+def history_len(bank, obs):
+    if not obs:
+        return None
+    h = call("GET", f"/banks/{bank}/memories/{obs}/history")
+    return len(first_list_of_dicts(h.data)) if h.ok else None
+
+
+def wait_consolidation(bank, obs, before):
+    """The retain response carries no memory IDs, so detect consolidation by the observation's history growing,
+    or by the pending-operations list going from busy to idle. Returns (seconds or None, how it was detected)."""
+    t0, saw_pending = time.time(), False
+    while time.time() - t0 < CONSOL_WAIT:
+        n = pending_operations(bank)
+        now = history_len(bank, obs)
+        if now is not None and before is not None and now > before:
+            return round(time.time() - t0, 1), "history_grew"
+        if n:
+            saw_pending = True
+        elif saw_pending:
+            return round(time.time() - t0, 1), "operations_idle"
+        elif time.time() - t0 > 10:
+            return None, "no_operation_seen"
+        time.sleep(0.5)
+    return None, "timeout"
+
+
 def s06_consolidation():
     ensure_seed_bank()
     obs = find_observation(SEED_BANK)
@@ -226,22 +250,13 @@ def s06_consolidation():
     for i, text in enumerate(revisions):
         explicit = i % 2 == 1
         item = {"content": f"[D-004 v{4 + i}] {text} Source: Elena Rossi said \"spike trial {i}\"", "context": f"decision:D-004;v{4 + i};team:product;src:spike", "timestamp": now_iso()}
+        before = history_len(SEED_BANK, obs)
         r = retain(SEED_BANK, [item])
-        ids = retained_ids(r)
-        mid = ids[0] if ids else None
-        t0 = time.time()
         if explicit:
             consolidate(SEED_BANK)
-        seconds = None
-        if mid:
-            while time.time() - t0 < CONSOL_WAIT:
-                ts, _ = consolidated_at(SEED_BANK, mid)
-                if ts:
-                    seconds = round(time.time() - t0, 1)
-                    break
-                time.sleep(POLL_S)
-        trials.append({"trial": i, "explicit_consolidate": explicit, "retain_status": r.status, "memory_id": mid, "seconds_to_consolidated": seconds})
-        say(f"S6 trial {i} ({'explicit' if explicit else 'auto'}): {seconds} s")
+        seconds, how = wait_consolidation(SEED_BANK, obs, before)
+        trials.append({"trial": i, "explicit_consolidate": explicit, "retain_status": r.status, "seconds_to_consolidated": seconds, "detected_by": how})
+        say(f"S6 trial {i} ({'explicit' if explicit else 'auto'}): {seconds} s ({how})")
     auto = [t["seconds_to_consolidated"] for t in trials if not t["explicit_consolidate"] and t["seconds_to_consolidated"] is not None]
     expl = [t["seconds_to_consolidated"] for t in trials if t["explicit_consolidate"] and t["seconds_to_consolidated"] is not None]
     record("S6", "trials", trials)
@@ -264,18 +279,36 @@ def s07_clone():
     src, dst = SEED_BANK, PREFIX + "clone1"
     g01 = next(c for c in revision_cases() if c["id"] == "G01")
     src_top, _ = top_candidates(recall(src, g01["text"], ("observation", "world")).data, 3)
-    a_src = llm_snapshot(src)
+    # 1. The source observation needs real history first, or "history intact in the clone" proves nothing.
+    obs_src = find_observation(src)
+    hl_src = history_len(src, obs_src)
+    if not hl_src:
+        retain(src, [{"content": "[D-004 v4] Public launch moved to March 3. Source: Elena Rossi said \"s7 history seed\"",
+                      "context": "decision:D-004;v4;team:product;src:spike", "timestamp": now_iso()}])
+        wait_consolidation(src, obs_src, hl_src or 0)
+        obs_src = find_observation(src)
+        hl_src = history_len(src, obs_src)
+    record("S7", "source_history_len", hl_src)
+    # 2. Control: how many LLM calls does the source make in 10 quiet seconds with no clone running?
+    wait_idle(src, 30)
+    time.sleep(5)
+    c0 = llm_total(src)
+    time.sleep(10)
+    c1 = llm_total(src)
+    record("S7", "llm_control_calls_10s", None if c0 is None or c1 is None else c1 - c0)
+    # 3. The clone itself.
+    a_tot = llm_total(src)
     r, how, seconds = do_clone(src, dst)
-    b_src = llm_snapshot(src)
-    d_src = snap_delta(a_src, b_src)
-    dst_calls = [v for k, v in llm_snapshot(dst).items() if k.split(".")[-1] in ("total_requests", "requests", "request_count", "total", "count", "calls", "total_calls")]
+    time.sleep(3)  # let the stats settle
+    b_tot = llm_total(src)
+    clone_calls = None if a_tot is None or b_tot is None else b_tot - a_tot
     record("S7", "clone_http_status", r.status)
     record("S7", "clone_params_sent_as", how)
     record("S7", "clone_seconds", seconds)
     record("S7", "clone_response", r.raw[:400])
-    record("S7", "source_llm_delta", d_src)
-    record("S7", "target_llm_counts", dst_calls)
-    record("S7", "llm_calls_during_clone", delta_calls(d_src)[0] if d_src else (0 if llm_snapshot(src) else None))
+    record("S7", "clone_operation_state", getattr(r, "op_state", None))
+    record("S7", "clone_operation_final", getattr(r, "op_final", None))
+    record("S7", "llm_calls_during_clone", clone_calls)
     exists = bank_exists(dst)
     record("S7", "target_exists", exists)
     if not exists:
@@ -283,8 +316,9 @@ def s07_clone():
     dst_top, _ = top_candidates(recall(dst, g01["text"], ("observation", "world")).data, 3)
     record("S7", "recall_same_top3", src_top == dst_top and bool(src_top))
     obs = find_observation(dst)
-    h = call("GET", f"/banks/{dst}/memories/{obs}/history") if obs else None
-    record("S7", "history_works_in_clone", bool(h and h.ok and len(h.raw) > 20))
+    hl_dst = history_len(dst, obs)
+    record("S7", "clone_history_len", hl_dst)
+    record("S7", "history_works_in_clone", None if not hl_src else (hl_dst or 0) >= hl_src)
     marker = "zqclonemarker"
     retain(dst, [{"content": f"[D-777 v1] {marker} isolation test.", "timestamp": now_iso()}])
     leak = marker in recall(src, marker, ALL_TYPES).raw
@@ -298,11 +332,11 @@ def s08_delete():
     if not bank_exists(dst):
         record("S8", "skipped", "no clone bank (S7 did not run or failed)")
         return
-    r = delete_bank(dst)
+    r, seconds, gone = delete_and_wait(dst)
     listing = call("GET", "/banks")
     record("S8", "delete_status", r.status)
-    record("S8", "delete_seconds", round(r.ms / 1000, 3))
-    record("S8", "gone", not bank_exists(dst))
+    record("S8", "delete_seconds", seconds)
+    record("S8", "gone", gone)
     record("S8", "still_in_listing", dst in listing.raw)
     record("S8", "ram_mb_after", docker_mem_mb())
 
@@ -327,9 +361,9 @@ def s09_load(n=5):
         r, _, seconds = do_clone(SEED_BANK, dst)
         with lock:
             ops["clone"].append(seconds * 1000)
-        if not r.ok:
+        if not r.ok or r.op_state != "completed":
             with lock:
-                errors.append(("clone", r.status))
+                errors.append(("clone", r.status, r.op_state))
             return
         for c in cases:
             rr = recall(dst, c["text"], ("observation", "world"))
@@ -343,11 +377,11 @@ def s09_load(n=5):
                 ops["retain"].append(rr.ms)
                 if not rr.ok:
                     errors.append(("retain", rr.status))
-        rr = delete_bank(dst)
+        rr, secs, gone = delete_and_wait(dst)
         with lock:
-            ops["delete"].append(rr.ms)
-            if not rr.ok:
-                errors.append(("delete", rr.status))
+            ops["delete"].append(secs * 1000)
+            if not rr.ok or not gone:
+                errors.append(("delete", rr.status, "gone" if gone else "still there"))
 
     t = threading.Thread(target=sampler, daemon=True)
     t.start()

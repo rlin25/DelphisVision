@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlparse
 CONSOL = float(os.environ.get("MOCK_CONSOL_SECONDS", "2"))
 LOCK = threading.Lock()
 BANKS = {}
+CLONE_OPS = {}   # async clones: the target bank appears only once the operation is polled after its ready time
 ID_RE = re.compile(r"D-\d{3}")
 OPS = {}
 
@@ -99,7 +100,7 @@ class H(BaseHTTPRequestHandler):
             BANKS.setdefault(bid, new_bank())
             return self.send(200, {"bank_id": bid})
         if rest == "" and method == "GET":
-            return self.send(200, {"bank_id": bid}) if bid in BANKS else self.send(404, {"detail": "not found"})
+            return self.send(405, {"detail": "Method Not Allowed"})   # as on the real server
         if rest == "" and method == "DELETE":
             return self.send(200, {"deleted": BANKS.pop(bid, None) is not None})
         bank = BANKS.get(bid)
@@ -164,7 +165,14 @@ class H(BaseHTTPRequestHandler):
             pending = any(not consolidated(bank, x) for x in bank["memories"])
             return self.send(200, {"operations": [{"id": "op-consol", "status": "pending" if pending else "completed"}]})
         if re.match(r"^/operations/[^/]+$", rest):
-            return self.send(200, {"status": "completed"})
+            opid = rest.rsplit("/", 1)[1]
+            job = CLONE_OPS.get(opid)
+            if job is None:
+                return self.send(200, {"operation_id": opid, "status": "completed", "completed_at": "now"})
+            if time.time() >= job["ready"]:
+                BANKS[job["tgt"]] = job["nb"]
+                return self.send(200, {"operation_id": opid, "status": "completed", "completed_at": "now"})
+            return self.send(200, {"operation_id": opid, "status": "pending", "completed_at": None})
         if rest == "/clone" and method == "POST":
             tgt = q.get("target_bank_id") or body.get("target_bank_id")
             if not tgt:
@@ -175,8 +183,12 @@ class H(BaseHTTPRequestHandler):
                 time.sleep(4)
             nb = copy.deepcopy(bank)
             nb["calls"], nb["tin"], nb["tout"], nb["forced_due"] = 0, 0, 0, None
-            BANKS[tgt] = nb
-            return self.send(200, {"target_bank_id": tgt})
+            if os.environ.get("MOCK_CLONE") == "sync":
+                BANKS[tgt] = nb
+                return self.send(200, {"target_bank_id": tgt})
+            opid = f"clone-{tgt}"
+            CLONE_OPS[opid] = {"ready": time.time() + float(os.environ.get("MOCK_CLONE_SECONDS", "0.6")), "tgt": tgt, "nb": nb}
+            return self.send(202, {"operation_id": opid, "status": "pending"})
         if rest == "/llm-requests/stats":
             return self.send(200, {"total_requests": bank["calls"], "input_tokens": bank["tin"], "output_tokens": bank["tout"]})
         return self.send(404, {"detail": f"mock has no route {method} {rest}"})

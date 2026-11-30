@@ -65,7 +65,7 @@ def write_report():
 
     # S5
     hits, types = g(r, "S5", "best_hits_top3"), g(r, "S5", "best_types")
-    rows.append(("S5", "Recall finds an acceptable target in the top 3 for at least 11 of 13", f"best: {hits}/13 using types={types} on a {seed_mode} seed bank; items without a decision ID: {g(r, 'S5', 'items_without_decision_id')}", None if hits is None else hits >= 11))
+    rows.append(("S5", "Recall finds an acceptable target in the top 3 for at least 11 of 13", f"best: {hits}/13 using types={types} on a {seed_mode} seed bank; items without a decision ID: {g(r, 'S5', 'items_without_decision_id')}; recall latency p50/p95 {g(r, 'S5', 'by_types', g(r, 'S5', 'best_types') or '', 'recall_p50_ms')}/{g(r, 'S5', 'by_types', g(r, 'S5', 'best_types') or '', 'recall_p95_ms')} ms", None if hits is None else hits >= 11))
     if hits is not None:
         rec["classifier.candidates.mode"] = "recall" if hits >= 11 else "all_active"
         rec["# recall types to use"] = types
@@ -74,7 +74,7 @@ def write_report():
     auto, expl = g(r, "S6", "median_auto_seconds"), g(r, "S6", "median_explicit_seconds")
     old = g(r, "S6", "history_mentions_old_values")
     hist_ok = None if old is None else len(old) > 0
-    rows.append(("S6", "Consolidation median under 30 s", f"auto median {auto} s, explicit-consolidate median {expl} s", None if auto is None else auto < 30))
+    rows.append(("S6", "Consolidation median under 30 s", f"auto median {auto} s, explicit-consolidate median {expl} s; detected by {sorted(set(t.get('detected_by') for t in (g(r, 'S6', 'trials') or [])))}", None if auto is None else auto < 30))
     rows.append(("S6", "History keeps earlier states and quotes", f"entries={g(r, 'S6', 'history_entries')}, earlier values present: {old}, quote-like field: {g(r, 'S6', 'history_has_quote_like_field')}", hist_ok))
     if auto is not None:
         rec["hindsight.consolidation.trigger_after_retain"] = "true" if (expl is not None and auto - expl > 5) else "false"
@@ -85,10 +85,12 @@ def write_report():
     # S7
     cs, calls = g(r, "S7", "clone_seconds"), g(r, "S7", "llm_calls_during_clone")
     http7 = g(r, "S7", "clone_http_status")
-    checks = {"fast": lt(cs, 3) if (http7 and 200 <= http7 < 300) else None, "no_llm": None if calls is None else calls == 0, "recall_same": g(r, "S7", "recall_same_top3"),
+    op7 = g(r, "S7", "clone_operation_state")
+    clone_done = bool(http7 and 200 <= http7 < 300 and op7 in ("completed", None))
+    checks = {"clone_completed": (op7 == "completed") if op7 else None, "fast": lt(cs, 3) if clone_done else None, "no_llm": None if calls is None else calls == 0, "recall_same": g(r, "S7", "recall_same_top3"),
               "history": g(r, "S7", "history_works_in_clone"), "isolated": g(r, "S7", "isolation_ok")}
-    s7_ok = None if cs is None else all(v for v in checks.values() if v is not None) and g(r, "S7", "clone_http_status", ) is not None and 200 <= g(r, "S7", "clone_http_status") < 300
-    rows.append(("S7", "Clone: under 3 s, zero LLM calls, recall and history intact, isolated", f"{cs} s via {g(r, 'S7', 'clone_params_sent_as')}; HTTP {g(r, 'S7', 'clone_http_status')}; checks {checks}", s7_ok))
+    s7_ok = None if cs is None else (all(v for v in checks.values() if v is not None) and clone_done)
+    rows.append(("S7", "Clone: under 3 s, zero LLM calls, recall and history intact, isolated", f"{cs} s via {g(r, 'S7', 'clone_params_sent_as')} (operation {op7}; LLM calls during clone {calls} vs {g(r, 'S7', 'llm_control_calls_10s')} in a 10 s idle control; history entries source/clone {g(r, 'S7', 'source_history_len')}/{g(r, 'S7', 'clone_history_len')}); HTTP {g(r, 'S7', 'clone_http_status')}; checks {checks}", s7_ok))
     if cs is not None:
         if s7_ok:
             rec["hindsight.clone.warm_pool_size"] = 0
@@ -107,7 +109,7 @@ def write_report():
 
     # S9
     p95, errs = g(r, "S9", "recall_p95_ms"), g(r, "S9", "errors")
-    rows.append(("S9", "5 visitors: recall p95 under 1.5 s, no errors", f"recall p50/p95 {g(r, 'S9', 'recall_p50_ms')}/{p95} ms, clone p95 {g(r, 'S9', 'clone_p95_ms')} ms, retain p95 {g(r, 'S9', 'retain_p95_ms')} ms, delete p95 {g(r, 'S9', 'delete_p95_ms')} ms, peak RAM {g(r, 'S9', 'peak_ram_mb')} MB, errors {errs}", None if p95 is None else (p95 < 1500 and not errs)))
+    rows.append(("S9", "5 visitors: recall p95 under 1.5 s, no errors", f"recall p50/p95 {g(r, 'S9', 'recall_p50_ms')}/{p95} ms, clone p95 {g(r, 'S9', 'clone_p95_ms')} ms, retain p95 {g(r, 'S9', 'retain_p95_ms')} ms, delete p95 {g(r, 'S9', 'delete_p95_ms')} ms, peak RAM {g(r, 'S9', 'peak_ram_mb')} MB, errors {errs}", False if errs else (None if p95 is None else p95 < 1500)))
     if g(r, "S9", "peak_ram_mb"):
         rec["sandbox.max_active_visitor_sandboxes"] = "20  # confirm against peak RAM above before raising"
 

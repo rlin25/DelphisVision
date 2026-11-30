@@ -160,6 +160,8 @@ CREATE TABLE ghosts (
     proposed_team       team_t,                                            -- new_decision only
     confidence          real NOT NULL CHECK (confidence BETWEEN 0 AND 1),
     adversary_challenge text CHECK (char_length(adversary_challenge) <= 280),
+    candidate_source    text CHECK (candidate_source IN ('recall', 'all_active')),   -- how the classifier's candidates were found (shown in the UI as Hindsight's match)
+    candidate_matches   jsonb,                                                       -- [{decision_id, rank, current_version}] top candidates as given to the classifier
     status              ghost_status_t NOT NULL DEFAULT 'pending',
     created_at          timestamptz NOT NULL DEFAULT now(),
     expires_at          timestamptz NOT NULL,

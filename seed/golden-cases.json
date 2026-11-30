@@ -9,11 +9,11 @@
   ],
   "message_cases": [
     {
-      "id": "G01", "text": "Actually, let's push the launch to March",
+      "id": "G01", "text": "Actually, let's push the launch back a month",
       "expected_label": "revision", "expected_target": "D-004", "acceptable_targets": ["D-004"],
       "plausible_distractors": ["D-008", "D-014", "D-017"], "expected_band": "mid", "expected_route": "review",
       "tags": ["demo-moment", "ambiguous"],
-      "example_output": { "label": "revision", "target_decision_id": "D-004", "confidence": 0.78, "statement": "Public launch moved to March.", "title": null, "team": null }
+      "example_output": { "label": "revision", "target_decision_id": "D-004", "confidence": 0.78, "statement": "Public launch moved to March 24.", "title": null, "team": null }
     },
     {
       "id": "G02", "text": "Move the public launch from Feb 24 to March 10",

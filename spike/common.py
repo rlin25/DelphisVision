@@ -129,6 +129,18 @@ def llm_snapshot(bank):
     return flatten_nums(r.data) if r.ok and r.data is not None else {}
 
 
+def llm_total(bank):
+    """Total LLM requests ever logged for a bank (the stats are time-bucketed, so sum the buckets)."""
+    s = llm_snapshot(bank)
+    if not s:
+        return None
+    buckets = [v for k, v in s.items() if re.search(r"buckets\[\d+\]\.total$", k)]
+    if buckets:
+        return sum(buckets)
+    flat = [v for k, v in s.items() if k.split(".")[-1] in ("total_requests", "requests", "request_count", "total", "count", "calls", "total_calls")]
+    return flat[0] if flat else None
+
+
 def snap_delta(a, b):
     return {k: round(b[k] - a.get(k, 0), 6) for k in b if b[k] != a.get(k, 0)}
 
@@ -210,6 +222,16 @@ def load_golden():
     return json.loads((ROOT / "seed" / "golden-cases.json").read_text())
 
 
+def render_seed_dates(text, clock="2026-12-02"):
+    """Render {{date_long:+N}} / {{date_short:+N}} tokens. The spike pins the clock so results are reproducible."""
+    import datetime as _dt
+    base = _dt.date.fromisoformat(os.environ.get("SEED_CLOCK", clock))
+    def one(m):
+        d = base + _dt.timedelta(days=int(m.group(2)))
+        return d.strftime("%B %-d") if m.group(1) == "long" else d.strftime("%b %-d")
+    return re.sub(r"\{\{date_(long|short):\+(\d+)\}\}", one, text)
+
+
 def seed_items():
     """Every seed version as a retain item, oldest first."""
     seed = load_seed()
@@ -219,8 +241,8 @@ def seed_items():
     rows.sort(key=lambda r: -r[0])
     items = []
     for days, d, v in rows:
-        content = (f"[{d['decision_id']} v{v['version']}] {v['text']} "
-                   f"Source: {people[v['author']]} said \"{v['source_quote']}\"")
+        content = render_seed_dates(f"[{d['decision_id']} v{v['version']}] {v['text']} "
+                                    f"Source: {people[v['author']]} said \"{v['source_quote']}\"")
         items.append({
             "content": content,
             "context": f"decision:{d['decision_id']};v{v['version']};team:{d['team']};src:seed",
@@ -299,6 +321,43 @@ def wait_idle(bank, max_s=None):
     return {"seconds": round(time.time() - t0, 1), "method": "timeout"}
 
 
+_DONE = {"completed", "complete", "succeeded", "success", "done", "finished"}
+_FAILED = {"failed", "error", "cancelled", "canceled"}
+
+
+def operation_state(bank, op):
+    """Read the status FIELD of an operation. (Searching the raw text is wrong: a pending operation contains completed_at: null.)"""
+    r = call("GET", f"/banks/{bank}/operations/{op}")
+    if not r.ok or not isinstance(r.data, dict):
+        return "unknown", r
+    st = str(r.data.get("status") or r.data.get("state") or "").lower()
+    return ("completed" if st in _DONE else "failed" if st in _FAILED else "pending" if st else "unknown"), r
+
+
+def wait_operation(banks, op, timeout=120, interval=0.2):
+    """Poll an operation under each candidate bank id until it completes or fails. Returns (state, last_response)."""
+    t0, last = time.time(), None
+    while time.time() - t0 < timeout:
+        for b in banks:
+            st, r = operation_state(b, op)
+            if st != "unknown":
+                last = r
+            if st in ("completed", "failed"):
+                return st, r
+        time.sleep(interval)
+    return "timeout", last
+
+
+def delete_and_wait(bank, timeout=30, interval=0.2):
+    """DELETE, then wait until the bank is really gone. Returns (response, seconds, gone)."""
+    t0 = time.perf_counter()
+    r = delete_bank(bank)
+    end = time.time() + timeout
+    while bank_exists(bank) and time.time() < end:
+        time.sleep(interval)
+    return r, round(time.perf_counter() - t0, 3), not bank_exists(bank)
+
+
 def consolidated_at(bank, memory_id):
     r = call("GET", f"/banks/{bank}/memories/{memory_id}")
     if not r.ok:
@@ -326,7 +385,11 @@ def delete_bank(bank):
 
 
 def bank_exists(bank):
-    return call("GET", f"/banks/{bank}").ok
+    """GET /banks/{id} is 405 on the real server, so check the bank listing, falling back to the bank's config."""
+    r = call("GET", "/banks")
+    if r.ok and r.raw:
+        return f'"{bank}"' in r.raw
+    return call("GET", f"/banks/{bank}/config").ok
 
 
 # --------------------------------------------------------------------------- environment probes

@@ -1,6 +1,6 @@
 # Delphi's Vision
 
-A live decision observatory. When someone in Slack says "actually, let's push launch to March," the system finds the decision being revised, proposes the change as a ghost node, waits for a human to approve it, and updates a versioned decision graph in real time, with the evidence trail behind every belief.
+A live decision observatory. When someone in Slack says "actually, let's push the launch back a month," the system finds the decision being revised, proposes the change as a ghost node, waits for a human to approve it, and updates a versioned decision graph in real time, with the evidence trail behind every belief.
 
 **Try it:** (public sandbox URL). Type anything. No login.
 

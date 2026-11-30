@@ -14,7 +14,7 @@ Owner-only work (Contabo, Slack app, keys, repo) is Epic 0 in `TASKS.md` and mus
 | 5 | Slack interactivity, sim chat, bare graph. **CHECKPOINT.** | DV-050 to DV-052 | Both front doors reach a moving graph; owner signs off on a recording |
 | 6 | React Flow and ELK graph; node styles for all states. | DV-060, DV-061 | Seed renders cleanly; ghosts, withdrawn and competing visibly distinct |
 | 7 | Zustand store, synced panels, new-version badge, chat panel. | DV-062 to DV-065 | Script A steps 2 to 7 work against real data |
-| 8 | Evidence worker, provenance panel, reconciliation. Adversary call. | DV-066, DV-067, DV-068, DV-069, DV-070 | Evidence goes gathering → ready; challenge text appears on a ghost; UI matches the reference mock and the revision sequence plays |
+| 8 | Evidence worker, provenance panel, reconciliation. Adversary call. | DV-066, DV-067, DV-068, DV-069, DV-070, DV-078 | Evidence goes gathering → ready; challenge text appears on a ghost; UI matches the reference mock and the revision sequence plays |
 | 9 | Usage ledger and meter, rate limits, IP limit, expiry sweep. | DV-071 to DV-073, DV-077 | S10, S15, C7, C10 pass |
 | 10 | Timeouts and retry, dead letters, health panel, synthetic check, resting state. | DV-074 to DV-076 | C1, C2, C8 pass |
 | 11 | Production deploy, HTTPS, threshold and budget tuning against the real model. | DV-080, DV-081, DV-083 | Public URL up; golden pass bar met with real model |

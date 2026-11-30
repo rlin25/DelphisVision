@@ -18,18 +18,18 @@ Format: one row per issue. `Deps` lists issue IDs that must be done first. `Read
 |---|---|---|---|
 | DV-001 | **DONE 2026-11-28.** Contabo VPS, SSH keys, firewall, domain and DNS (see `DEPLOY.md`) | | `ssh` works; domain resolves; ports 80, 443 open |
 | DV-002 | Create the Slack workspace, app, one channel; install and capture signing secret and bot token | | `slack-contract.md` setup list complete; test message visible in the channel |
-| DV-003 | Pick model providers and keys for the classifier, adversary and Hindsight; set billing alerts | | Keys in the secrets store; a billing alert exists |
-| DV-004 | Create the public GitHub repo and uptime monitor account; set up an alert channel | | Repo exists; monitor can reach a test URL |
-| DV-005 | Review and approve `seed/seed.json` wording and the six suggested prompts | | Owner signs off; changes committed |
+| DV-003 | **DONE 2026-11-28 (Anthropic key, dedicated, with a spend limit).** Pick model providers and keys for the classifier, adversary and Hindsight; set billing alerts | | Keys in the secrets store; a billing alert exists |
+| DV-004 | **Repo DONE 2026-11-30 (github.com/rlin25/DelphisVision); uptime monitor due the day before the demo link goes on Upwork.** Create the public GitHub repo and uptime monitor account; set up an alert channel | | Repo exists; monitor can reach a test URL |
+| DV-005 | **DONE 2026-11-30** (dates made relative to load; launch prompt reworded). Review and approve `seed/seed.json` wording and the six suggested prompts | | Owner signs off; changes committed |
 
 ## Epic 1: Spike and foundations (day 0 to 1)
 
 | ID | Title | Deps | Reads | Done when |
 |---|---|---|---|---|
-| DV-010 | Run the Hindsight spike (`python3 spike/run_spike.py`, then `--phase s11`), review `spike-results.md`, fix any shape mismatches in the harness | DV-001, DV-003 | SPIKE.md, spike/README.md | Every experiment has a recorded number and the S7 branch is chosen |
-| DV-011 | Update `hindsight-adapter.md` and `config.yaml` from spike results | DV-010 | SPIKE.md | No `(?)` left, or each left has an owner note |
+| DV-010 | **MOSTLY DONE 2026-11-28; remaining: S11 outage drill and S10 with real prices.** Run the Hindsight spike (`python3 spike/run_spike.py`, then `--phase s11`), review `spike-results.md`, fix any shape mismatches in the harness | DV-001, DV-003 | SPIKE.md, spike/README.md | Every experiment has a recorded number and the S7 branch is chosen |
+| DV-011 | **DONE 2026-11-28 from spike results; real shapes in `spike/out/schemas.json` still to be pasted into the adapter if any `(?)` remain.** Update `hindsight-adapter.md` and `config.yaml` from spike results | DV-010 | SPIKE.md | No `(?)` left, or each left has an owner note |
 | DV-012 | Monorepo skeleton: `api/`, `worker/`, `web/`, `contracts/`, `seed/`, `tests/`, docker compose, Makefile | | DECISIONS.md | `make up` starts Postgres, Redis, a stub API and web |
-| DV-013 | Migrations from `schema.sql`; seed loader building the seed sandbox from `seed.json` | DV-012 | schema.sql, seed.json | Loader produces 25 decisions, 32 versions, 8 edges; idempotent |
+| DV-013 | Migrations from `schema.sql`; seed loader building the seed sandbox from `seed.json` (renders the `{{date_long:+N}}` and `{{date_short:+N}}` date tokens relative to the load date; `SEED_CLOCK` pins it, tests pin 2026-12-02) | DV-012 | schema.sql, seed.json | Loader produces 25 decisions, 32 versions, 8 edges; idempotent |
 | DV-014 | Drift tests: OpenAPI, event schema, classifier schema, SQL | DV-012 | contracts/* | CI fails when a response, event or column diverges |
 | DV-015 | `MemoryLayer` protocol, real Hindsight implementation, in-memory fake | DV-011, DV-012 | hindsight-adapter.md | Contract test passes against both implementations |
 | DV-016 | CI pipeline: lint, unit, scenario suite scaffold, drift | DV-014 | ACCEPTANCE.md | Green on main |
@@ -86,9 +86,10 @@ Format: one row per issue. `Deps` lists issue IDs that must be done first. `Read
 | DV-064 | "New version available" badge; jump only when `caused_by_visitor` | DV-062 | DECISIONS.md UI behavior | Matches Script B step 4 |
 | DV-065 | Chat panel: suggested prompts, pending items with countdown, approve and reject buttons, system replies | DV-051 | ACCEPTANCE.md Script A | Steps 2 to 7 of Script A |
 | DV-066 | Evidence worker: `retain_version`, `watch_evidence`, reconciliation, `evidence.ready` | DV-041, DV-015 | hindsight-adapter.md | Evidence moves gathering → ready; failure → unavailable |
-| DV-067 | Provenance panel: quote chain, history, "gathering" state, reconciliation flag | DV-063, DV-066 | openapi.yaml | Shows quotes with source message references |
+| DV-067 | Provenance panel: chain built from Postgres versions and quotes, Hindsight history shown when present, "gathering" state, reconciliation flag | DV-063, DV-066 | openapi.yaml | Shows quotes with source message references |
 | DV-068 | Apply the design system: import `design/tokens.css`, Tailwind config from the variables, restyle all four panels, header and chat to match `design/reference-mock.html` | DV-060, DV-063, DV-065 | design/DESIGN-BRIEF.md, design/tokens.css, design/reference-mock.html | Screenshot at 1440 and 1024 matches the mock; CI check finds no hard-coded colors |
 | DV-069 | Revision-sequence animation and Replay button (events replayed from stored data, reduced-motion honored) | DV-061, DV-064, DV-068 | design/DESIGN-BRIEF.md Motion | Sequence runs in about 3.6 s; Replay costs no API calls; reduced motion is instant |
+| DV-078 | Make Hindsight visible: store `candidate_source` and `candidate_matches` on each ghost (classifier step); show the "Hindsight matched…" line on the ghost and chat card, "Hindsight's current belief" in the drawer, Hindsight calls and recall latency in the health panel | DV-041, DV-066, DV-068 | design/DESIGN-BRIEF.md (Hindsight stays visible), schema.sql, openapi.yaml | A recall-found ghost shows the match line; a fallback ghost says so; the belief block appears after consolidation |
 
 ## Epic 7: Differentiators and guards (days 8 to 10)
 

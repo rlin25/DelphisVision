@@ -17,7 +17,7 @@ Three scripts. Script A is the day-14 launch test. Script B is the owner's live 
 Someone who has never seen the project opens the public URL on a laptop. Nobody explains anything. Pass means they complete steps 1 to 8 in under five minutes without asking a question.
 
 1. The page loads with a populated graph (about 25 decisions across four teams, chains visible), a chat panel with suggested prompts, and a usage meter at zero.
-2. They click the suggested prompt "Actually, let's push the launch to March".
+2. They click the suggested prompt "Actually, let's push the launch back a month".
 3. A faded, dashed ghost node appears linked to the "Public launch date" chain within the latency budget. The chat panel shows a pending item with a countdown and Approve and Reject buttons. The ghost may show a one-line challenge from the adversary.
 4. They click Approve. The ghost becomes solid as version 4 of "Public launch date". The view jumps to it, and the timeline, evidence, people and supersession panels all show that decision.
 5. The evidence panel says "gathering evidence", then fills with the quotes behind the chain within the budget.
@@ -30,7 +30,7 @@ Someone who has never seen the project opens the public URL on a laptop. Nobody 
 Slack on one side, `/live` on the other. Pass means every step works twice in a row.
 
 1. Reset the Slack sandbox to the seed state (one command, `make reset-live`). The graph at `/live` matches the seed.
-2. In Slack, type "Actually, let's push the launch to March".
+2. In Slack, type "Actually, let's push the launch back a month".
 3. Within the budget a ghost appears at `/live`, and a Block Kit review prompt appears in the channel.
 4. Click Approve in Slack. The prompt is replaced with "Approved by …". The graph at `/live` shows version 4 as solid and the view follows only if you did not have another decision selected (selected decision stays put, with the "new version available" badge).
 5. Type a second conflicting revision from a second Slack account ("launch should move to April") before approving the first. Two competing ghosts appear, each prompt names the other. Approve one. The other fades with "lost to competing" in history.

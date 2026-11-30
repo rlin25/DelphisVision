@@ -6,7 +6,7 @@
   },
   "notes": [
     "days_ago is relative to the moment the seed is loaded, so the history always looks six months deep.",
-    "Dates written inside decision text (Feb 24 and so on) belong to the fictional company's calendar and are never recomputed.",
+    "Dates inside decision text are tokens, {{date_long:+N}} (January 20) and {{date_short:+N}} (Jan 20), rendered by the loader as N days after the load date, so the launch is always upcoming. The env var SEED_CLOCK pins the load date; tests, goldens and the spike pin SEED_CLOCK=2026-12-02, which renders the three D-004 dates as January 20, February 10 and February 24.",
     "Chains: D-004 launch date (moved twice), D-003 to D-016 vendor swap, D-015 withdrawn free tier.",
     "Deliberate ambiguity: 'launch' fits D-004, D-008, D-014 and D-017. 'pricing' fits D-007, D-020 and D-024. 'budget' fits D-012, D-013 and D-021."
   ],
@@ -59,14 +59,14 @@
       "stakeholders": ["P-01", "P-03", "P-05"],
       "versions": [
         { "version": 1, "kind": "created", "days_ago": 160, "author": "P-02",
-          "text": "Public launch is targeted for January 20.",
-          "source_quote": "Let's lock the public launch for January 20. I'll own the date." },
+          "text": "Public launch is targeted for {{date_long:+49}}.",
+          "source_quote": "Let's lock the public launch for {{date_long:+49}}. I'll own the date." },
         { "version": 2, "kind": "revised", "days_ago": 110, "author": "P-02",
-          "text": "Public launch moved to February 10.",
-          "source_quote": "SSO is slipping, so launch moves to Feb 10." },
+          "text": "Public launch moved to {{date_long:+70}}.",
+          "source_quote": "SSO is slipping, so launch moves to {{date_short:+70}}." },
         { "version": 3, "kind": "revised", "days_ago": 45, "author": "P-02",
-          "text": "Public launch moved to February 24.",
-          "source_quote": "Security review needs another two weeks. Feb 24 it is, and I mean it this time." }
+          "text": "Public launch moved to {{date_long:+84}}.",
+          "source_quote": "Security review needs another two weeks. {{date_short:+84}} it is, and I mean it this time." }
       ]
     },
     {
@@ -285,7 +285,7 @@
     { "from": "D-021", "to": "D-001", "kind": "relates" }
   ],
   "suggested_prompts": [
-    { "text": "Actually, let's push the launch to March", "hits": "D-004" },
+    { "text": "Actually, let's push the launch back a month", "hits": "D-004" },
     { "text": "Let's go back to Stripe for billing", "hits": "D-016" },
     { "text": "Scrap the annual discount on the pricing page", "hits": "D-020" },
     { "text": "Raise the cloud budget to $7,000 a month", "hits": "D-021" },

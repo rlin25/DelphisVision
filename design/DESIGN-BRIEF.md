@@ -25,6 +25,13 @@ A serious decision-tracking tool made by someone with taste, not a template dash
 5. **Node card content:** title, version badge, one short date or note line, confidence bar on the active version. Team appears as a lane label and a chip in the drawer. Details live in the drawer, never on the canvas.
 6. **Provenance chain** is a vertical list, newest at top. Every link shows version, date, quote (serif italic), speaker, channel, and what it changed from. Nothing is hidden behind a click. A gathering state shows a skeleton link with "gathering evidence".
 
+## Hindsight stays visible
+Hindsight must read as a working component, not a logo.
+1. **Ghost "why this one" line:** shows how the target was found, for example "Hindsight matched D-004 · 3 versions". When recall timed out and all active decisions were used, it says "Matched from all active decisions". The text comes from `candidate_source` and `candidate_matches` on the ghost.
+2. **Drawer, "Hindsight's current belief":** below the Postgres provenance chain, the consolidated observation text with a small Hindsight label. Shown only when it exists; in cloned visitor banks it may be empty until the first revision, with a "gathering" state while consolidation runs.
+3. **Health panel:** Hindsight calls, tokens and recall latency, next to the usage meter.
+Use neutral styling for these labels. Gold stays reserved for ghosts and the revision moment.
+
 ## Layout (desktop, 1440 and 1024 widths)
 - Header 52 px: wordmark, company line, sandbox note, **Replay** button.
 - Left column 300 px: simulated team chat, pending proposal card, suggested-prompt chips, input.

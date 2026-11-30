@@ -77,6 +77,18 @@ JWT-bound session contexts. Tiered processing and circuit breakers. Hierarchical
 ## Design language (settled)
 Dark cool slate; gold accent reserved for ghosts and the revision moment; Fraunces for display and quotes, Instrument Sans for the rest; ghost is dashed, translucent and slowly pulsing; graph-dominant layout with chat left, drawer right, timeline below; a choreographed 3.6 s revision sequence with a Replay button and reduced-motion support; status always has a shape cue as well as a color. Detail in `design/DESIGN-BRIEF.md`, values in `design/tokens.css`, target in `design/reference-mock.html`.
 
+## Spike outcome (Day 0, run 20261129-005742, Hindsight latest with claude-haiku-5-5)
+- **Per-visitor banks: go, with a warm pool.** Clone works (async, about 2 s alone, about 7 s with 5 at once), recall on the clone matches the source, isolation holds. Clone does not carry observation history and costs about 2 LLM calls.
+- **Provenance panel builds from Postgres versions and quotes.** Hindsight's observation history is shown when present (the owner's `/live` bank and any revision made inside a visitor bank), not relied on.
+- **Candidate retrieval stays recall-first** (13 of 13 on the test messages) with a 2 s timeout and the all-active fallback, because recall slows to about 5 s when several visitors are active.
+- **Capacity:** at most 6 active visitor sandboxes and a 3-bank warm pool. CPU, not RAM, is the limit.
+- **Costs:** about 3.4 LLM calls per retained version (about 2,650 in and 335 out tokens), same in verbatim and concise mode, so `verbatim` stays. Consolidation takes 0.6 to 6.5 s; no explicit trigger needed.
+- **Decision IDs** round-trip through `metadata` (fallback: parse the `[D-nnn vN]` prefix).
+- Still to measure: outage behavior (S11) and dollar cost with real prices (S10).
+
+## Seed dates (settled 2026-11-30)
+The three D-004 launch dates are tokens (`{{date_long:+N}}`, `{{date_short:+N}}`) rendered N days after the load date, so the launch is always upcoming however long the demo stays live. `SEED_CLOCK` pins the load date; tests, goldens and the spike pin `2026-12-02`, which renders January 20, February 10 and February 24. The first suggested prompt is "Actually, let's push the launch back a month". The seed was approved by the owner on 2026-11-30.
+
 ## Open items
 Resolved by reading the API: a clone endpoint (`POST .../clone`) and an observation history endpoint (`GET .../memories/{id}/history`) exist.
 

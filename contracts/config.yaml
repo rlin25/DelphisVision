@@ -25,6 +25,7 @@ classifier:
   candidates:
     mode: recall                  # recall | all_active. Set from spike S5
     k: 3
+    recall_timeout_seconds: 2     # spike S5/S9: recall is 0.8 s alone but about 5 s with 5 visitors at once; on timeout use the fallback
     fallback: all_active          # used automatically when recall fails, times out, or resolves nothing
     max_all_active: 40
 
@@ -47,18 +48,18 @@ hindsight:
     extraction_mode: verbatim     # CALIBRATE (spike S3): verbatim | concise
     async: true
   consolidation:
-    poll_interval_seconds: 3
-    give_up_seconds: 90           # then evidence.status = unavailable
-    trigger_after_retain: false   # set true if spike S6 shows automatic consolidation is slow
+    poll_interval_seconds: 2
+    give_up_seconds: 60           # then evidence.status = unavailable
+    trigger_after_retain: false   # spike S6: automatic and explicit consolidation took the same time (0.6 to 6.5 s)
   clone:
     include_data: true
     include_bank_config: true
-    include_history: true
-    warm_pool_size: 0             # raise to 5 if spike S7 shows clone is slow
+    include_history: true         # spike S7: harmless but does not carry observation history; provenance builds from Postgres
+    warm_pool_size: 3             # spike S7: clone takes 2 s alone, 7 s with 5 at once, so keep 3 pre-cloned banks and refill in the background
 
 sandbox:
   idle_ttl_seconds: 3600          # expires one hour after last activity
-  max_active_visitor_sandboxes: 20      # CALIBRATE from spike S9
+  max_active_visitor_sandboxes: 6       # spike S9: RAM peaked at 2.8 GB (fine) but 5 simultaneous visitors pushed recall to about 5 s; CPU is the limit. Extra visitors get the friendly busy message
   provision_timeout_seconds: 10
   sweep_seconds: 60
 
@@ -73,7 +74,7 @@ rate_limits:
   messages_per_session_per_hour: 40
   review_actions_per_session_per_minute: 20
 
-budget:                           # CALIBRATE from spike S10
+budget:                           # spike S10 estimated about $0.03 per session at placeholder token prices; recompute with real Haiku 5.5 prices
   per_session_usd: 0.15
   near_cap_ratio: 0.8             # meter warns at 80 percent
   global_daily_usd: 5.00          # at the cap, "demo is at capacity" for new messages; viewing keeps working

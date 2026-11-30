@@ -300,6 +300,17 @@ components:
           enum: [product, engineering, marketing, finance]
         confidence: { type: number, minimum: 0, maximum: 1 }
         adversary_challenge: { type: string, nullable: true }
+        candidate_source: { type: string, enum: [recall, all_active], nullable: true, description: How candidates were found; 'recall' means Hindsight matched it. }
+        candidate_matches:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required: [decision_id, rank]
+            properties:
+              decision_id: { type: string }
+              rank: { type: integer }
+              current_version: { type: integer }
         competing_with:
           type: array
           items: { type: string }
