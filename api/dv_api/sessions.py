@@ -30,6 +30,7 @@ from pydantic import BaseModel
 from dv_api.config import Config, ConfigError
 from dv_api.db import connect
 from dv_api.memory import MemoryLayer
+from dv_api.ratelimit import error_response, too_many_requests
 from dv_api.sandboxes import (
     AtCapacity,
     ProvisioningFailed,
@@ -120,13 +121,6 @@ def _start(memory: MemoryLayer, config: Config, ip_hash: str) -> tuple[Session, 
         return session, read_usage(conn, session.session_id, config.budget)
 
 
-def _error(status: int, code: str, message: str, retry_after: int | None = None) -> JSONResponse:
-    body: dict[str, str | int] = {"code": code, "message": message}
-    if retry_after is not None:
-        body["retry_after_seconds"] = retry_after
-    return JSONResponse(body, status_code=status)
-
-
 @router.post("/session", response_model=SessionInfo, response_model_exclude_none=True)
 async def post_session(request: Request, response: Response) -> SessionInfo | JSONResponse:
     state = request.app.state
@@ -137,24 +131,27 @@ async def post_session(request: Request, response: Response) -> SessionInfo | JS
         )
         if found is None:
             if state.redis is None:
-                return _error(503, "unavailable", "The demo is unavailable. Try again soon.")
+                return error_response(
+                    503, "unavailable", "The demo is unavailable. Try again soon."
+                )
             async with asyncio.timeout(SALT_TIMEOUT_SECONDS):
                 ip_hash = await _hash_address(state.redis, client_address(request))
             found = await run_in_threadpool(_start, state.memory, config, ip_hash)
     except SessionLimitReached as exc:
-        return _error(
-            429,
+        return too_many_requests(
             "session_limit",
             "Too many new sessions from your network. Try again later.",
             exc.retry_after_seconds,
         )
     except AtCapacity:
-        return _error(429, "at_capacity", "The demo is at capacity. Try again in a few minutes.")
+        return too_many_requests(
+            "at_capacity", "The demo is at capacity. Try again in a few minutes."
+        )
     except ProvisioningFailed:
-        return _error(503, "resting", "The demo is resting. Try again soon.")
+        return error_response(503, "resting", "The demo is resting. Try again soon.")
     except (psycopg.Error, redis.RedisError, TimeoutError):
         log.exception("session: storage unavailable")
-        return _error(503, "unavailable", "The demo is unavailable. Try again soon.")
+        return error_response(503, "unavailable", "The demo is unavailable. Try again soon.")
 
     session, usage = found
     response.set_cookie(
