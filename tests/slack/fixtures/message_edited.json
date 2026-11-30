@@ -1,0 +1,9 @@
+{
+  "description": "An edit of message_plain (subtype message_changed): ignored",
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Slack-Request-Timestamp": "1796169600",
+    "X-Slack-Signature": "v0=589802566b1cf9a36183310fc922a7044c4bc4eeabd3e284c228d51c4b9dbd44"
+  },
+  "body": "{\"token\":\"legacy-verification-token-unused\",\"team_id\":\"T0TEST\",\"api_app_id\":\"A0TEST\",\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"channel\":\"C0TEST\",\"hidden\":true,\"ts\":\"1796169599.000500\",\"event_ts\":\"1796169599.000500\",\"message\":{\"type\":\"message\",\"channel\":\"C0TEST\",\"user\":\"U0123ABC\",\"text\":\"Actually, let's push the launch back two months\",\"ts\":\"1796169599.000100\",\"event_ts\":\"1796169599.000100\",\"channel_type\":\"channel\",\"client_msg_id\":\"6f1e3b6a-2a4d-4f6e-9a55-0d6c2c3e1a01\"},\"previous_message\":{\"type\":\"message\",\"channel\":\"C0TEST\",\"user\":\"U0123ABC\",\"text\":\"Actually, let's push the launch back a month\",\"ts\":\"1796169599.000100\",\"event_ts\":\"1796169599.000100\",\"channel_type\":\"channel\",\"client_msg_id\":\"6f1e3b6a-2a4d-4f6e-9a55-0d6c2c3e1a01\"},\"channel_type\":\"channel\"},\"type\":\"event_callback\",\"event_id\":\"Ev0EDIT00001\",\"event_time\":1796169599,\"authorizations\":[{\"enterprise_id\":null,\"team_id\":\"T0TEST\",\"user_id\":\"U0DELPHIBOT\",\"is_bot\":true,\"is_enterprise_install\":false}],\"is_ext_shared_channel\":false,\"event_context\":\"4-Ev0EDIT00001\"}"
+}
