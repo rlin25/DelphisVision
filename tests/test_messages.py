@@ -18,7 +18,7 @@ import redis.asyncio as aioredis
 from config_values import CONTRACT, ENV
 from drift.contract_tools import ContractClient
 
-from dv_api import messages
+from dv_api import ratelimit
 from dv_api.config import Config, load_config
 from dv_api.db.migrate import migrate
 from dv_api.enqueue import PROCESS_MESSAGE_TASK
@@ -226,12 +226,16 @@ async def _hourly(r: aioredis.Redis, config: Config) -> None:
     try:
         for minute in range(40 // 6 + 1):
             for _ in range(6):
-                await messages.check_rate_limit(r, session, config, now=start + 60 * minute)
+                await ratelimit.check_message_rate_limit(
+                    r, session, config, now=start + 60 * minute
+                )
         # 42 counted would exceed 40; the minute refusals in between were uncounted.
-        assert await messages.check_rate_limit(r, session, config, now=start + 60 * 6 + 1)
-        wait = await messages.check_rate_limit(r, session, config, now=start + 60 * 10)
+        assert await ratelimit.check_message_rate_limit(r, session, config, now=start + 60 * 6 + 1)
+        wait = await ratelimit.check_message_rate_limit(r, session, config, now=start + 60 * 10)
         assert wait is not None and 3000 < wait <= 3001
-        assert await messages.check_rate_limit(r, session, config, now=start + 3600) is None
+        assert (
+            await ratelimit.check_message_rate_limit(r, session, config, now=start + 3600) is None
+        )
     finally:
         await r.aclose()
 
