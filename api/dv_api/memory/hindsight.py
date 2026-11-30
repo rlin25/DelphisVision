@@ -355,9 +355,13 @@ def _decode(raw: bytes) -> Any:  # noqa: ANN401 - untyped JSON
 
 
 def _error_body(error: urllib.error.HTTPError) -> Any:  # noqa: ANN401 - untyped JSON
-    """The status alone decides how an error is mapped, so an unreadable body is ignored."""
+    """The status alone decides how an error is mapped, so an unreadable body is ignored.
+
+    Always closes the response: a read that times out or is reset leaves its socket open.
+    """
     try:
-        return _decode(error.read())
+        with error:
+            return _decode(error.read())
     except (OSError, http.client.HTTPException):
         return None
 
