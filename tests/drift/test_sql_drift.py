@@ -62,6 +62,7 @@ def test_migrations_build_the_contract_schema(
     [
         ("ALTER TABLE decisions DROP COLUMN owner_id", "decisions.owner_id: in schema.sql"),
         ("ALTER TABLE ghosts ALTER COLUMN confidence TYPE numeric", "ghosts.confidence"),
+        ("ALTER TABLE sessions ALTER COLUMN spent_usd TYPE numeric(10, 2)", "sessions.spent_usd"),
         ("ALTER TABLE messages ALTER COLUMN channel_id SET NOT NULL", "messages.channel_id"),
         ("ALTER TABLE sessions ADD COLUMN email text", "sessions.email: in code"),
         ("ALTER TYPE team_t ADD VALUE 'legal'", "enums team_t"),
@@ -145,7 +146,7 @@ def test_openapi_field_matches_its_column(
     columns = contract["columns"][table]
     assert column in columns, f"{name}.{prop}: no column {table}.{column}"
     kind, nullable, _ = columns[column]
-    pg_type = "enum" if kind in contract["enums"] else kind
+    pg_type = "enum" if kind in contract["enums"] else kind.split("(")[0]
     assert pg_type == "enum" or pg_type in COMPATIBLE_TYPES[field["type"]], (
         f"{name}.{prop} is {field['type']}, column {table}.{column} is {kind}"
     )

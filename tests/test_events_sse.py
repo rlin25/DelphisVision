@@ -21,6 +21,7 @@ import psycopg
 import pytest
 import redis
 import uvicorn
+from drift.contract_tools import event_errors
 
 from dv_api import outbox
 from dv_api.db.migrate import migrate
@@ -129,6 +130,7 @@ class Listener:
         while True:
             kind, event_id, data = self.next(max(0.01, deadline - time.monotonic()))
             if kind == "event":
+                assert event_errors(data) == []  # contracts/events.schema.json
                 return event_id, data
 
     def assert_quiet(self, seconds: float) -> None:

@@ -113,6 +113,10 @@ def test_missing_payload_field_fails(kind: str, field: str) -> None:
         lambda e: e.update(origin="internal"),
         lambda e: e.update(version_counter=0),
         lambda e: e.update(transaction_id="not-a-uuid"),
+        lambda e: e.update(ts="yesterday"),
+        lambda e: e.update(ts="2026-12-02T10:00:00"),  # no UTC offset
+        lambda e: e.update(ts="2026-12-02"),
+        lambda e: e.update(ts="2026-13-02T10:00:00Z"),
         lambda e: e["payload"].update(team="legal"),
         lambda e: e["payload"].update(version=0),
     ],

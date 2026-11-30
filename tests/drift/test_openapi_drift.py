@@ -5,6 +5,7 @@ contract routes use ContractClient, which checks every response at runtime. The 
 prove both checks fail when a response diverges.
 """
 
+import json
 from typing import Literal
 
 import pytest
@@ -22,6 +23,7 @@ from drift.contract_tools import (
     match_path,
     oas_to_jsonschema,
     openapi,
+    response_errors,
 )
 from dv_api.main import app as real_app
 
@@ -193,6 +195,15 @@ def test_runtime_check_passes_a_valid_response() -> None:
 def test_runtime_check_catches_a_divergent_body(body: object) -> None:
     with pytest.raises(ContractDriftError):
         _runtime_app(body).get(f"{API_PREFIX}/usage")
+
+
+def test_runtime_check_catches_a_bad_timestamp() -> None:
+    def errors(value: str) -> list[str]:
+        body = json.dumps({"last_synthetic_check": value}).encode()
+        return response_errors("GET", f"{API_PREFIX}/health", 200, "application/json", body)
+
+    assert errors("2026-12-02T10:00:00.123456+00:00") == []
+    assert errors("2026-12-02T10:00:00")  # no UTC offset
 
 
 def test_runtime_check_catches_an_undocumented_status_and_path() -> None:
