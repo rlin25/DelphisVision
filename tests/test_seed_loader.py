@@ -2,8 +2,10 @@ import json
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import jsonschema
 import psycopg
 import pytest
+import yaml
 
 from dv_api.db.migrate import migrate
 from dv_api.seed import load_moment, load_seed, render_tokens
@@ -101,4 +103,18 @@ def test_loader_renders_launch_dates_and_history(conn: psycopg.Connection) -> No
     ).fetchone()
     assert evidence is not None
     assert evidence[0] == "ready"
-    assert evidence[1] == [{"text": rows[2][2], "source_message_id": None}]
+    assert evidence[1] == [{"text": rows[2][2]}]
+
+
+def test_seed_evidence_quotes_match_openapi(conn: psycopg.Connection) -> None:
+    spec = yaml.safe_load((REPO / "contracts" / "openapi.yaml").read_text(encoding="utf-8"))
+    detail = spec["components"]["schemas"]["DecisionDetail"]["properties"]
+    quotes_schema = detail["evidence"]["items"]["properties"]["quotes"]
+
+    migrate(conn)
+    load_seed(conn, SEED, now=CLOCK)
+    rows = conn.execute("SELECT quotes FROM decision_evidence").fetchall()
+    assert len(rows) == 32
+    for (quotes,) in rows:
+        assert quotes
+        jsonschema.validate(quotes, quotes_schema)

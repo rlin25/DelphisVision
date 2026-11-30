@@ -169,8 +169,9 @@ def load_seed(
                         )
                     )
                     # ghost-state-machine.md §9: seed versions are inserted ready, quotes from
-                    # source_quote.
-                    quotes = [{"text": quote, "source_message_id": None}] if quote else []
+                    # source_quote. Seed quotes have no source message, and openapi.yaml makes
+                    # source_message_id optional but not nullable, so the key is left out.
+                    quotes = [{"text": quote}] if quote else []
                     evidence.append(
                         (sandbox_id, d["decision_id"], v["version"], Jsonb(quotes), created_at)
                     )
