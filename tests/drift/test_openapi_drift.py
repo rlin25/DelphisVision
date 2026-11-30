@@ -5,6 +5,7 @@ contract routes use ContractClient, which checks every response at runtime. The 
 prove both checks fail when a response diverges.
 """
 
+import json
 from typing import Literal
 
 import pytest
@@ -22,6 +23,7 @@ from drift.contract_tools import (
     match_path,
     oas_to_jsonschema,
     openapi,
+    response_errors,
 )
 from dv_api.main import app as real_app
 
@@ -55,6 +57,38 @@ def test_path_templates_match_concrete_paths() -> None:
     assert match_path(f"{API_PREFIX}/decisions/D-004") == "/decisions/{decision_id}"
     assert match_path(f"{API_PREFIX}/messages/abc/retry") == "/messages/{message_id}/retry"
     assert match_path(f"{API_PREFIX}/nope") is None
+
+
+# Sandbox reads answer "no active session" with an Error body; /events can also be unavailable.
+ERROR_RESPONSES = [
+    ("/graph", 404, "not_found"),
+    ("/usage", 404, "not_found"),
+    ("/events", 404, "not_found"),
+    ("/events", 503, "unavailable"),
+]
+
+
+@pytest.mark.parametrize(("path", "status", "code"), ERROR_RESPONSES)
+def test_error_responses_accept_an_error_body(path: str, status: int, code: str) -> None:
+    body = json.dumps({"code": code, "message": "why"}).encode()
+    url = f"{API_PREFIX}{path}"
+    assert response_errors("GET", url, status, "application/json", body) == []
+
+
+@pytest.mark.parametrize(("path", "status", "code"), ERROR_RESPONSES)
+def test_error_responses_reject_a_malformed_body(path: str, status: int, code: str) -> None:
+    url = f"{API_PREFIX}{path}"
+    for bad in ({"code": code}, {"message": "why"}, {"code": "exploded", "message": "why"}):
+        body = json.dumps(bad).encode()
+        assert response_errors("GET", url, status, "application/json", body), bad
+    assert response_errors("GET", url, status, "application/json", b"not json")
+    assert response_errors("GET", url, status, "text/plain", b"why")
+
+
+def test_decision_404_covers_no_active_session() -> None:
+    url = f"{API_PREFIX}/decisions/D-004"
+    body = json.dumps({"code": "not_found", "message": "why"}).encode()
+    assert response_errors("GET", url, 404, "application/json", body) == []
 
 
 # ---------------------------------------------------------------------------
