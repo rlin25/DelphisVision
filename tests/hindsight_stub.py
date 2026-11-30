@@ -51,6 +51,8 @@ class HindsightStub:
         self.requests: list[tuple[str, str]] = []
         self.fail_next: list[int] = []  # statuses to return for the next requests, in order
         self.delay_seconds = 0.0
+        self.stall = False  # pending operations do not move while set
+        self.lose_markers = False  # retains complete without being folded into an observation
         self._ids = itertools.count(1)
         self._lock = threading.RLock()
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
@@ -245,6 +247,8 @@ class HindsightStub:
 
     def _advance(self, bank: _Bank) -> None:
         """Each read moves a pending operation one step: pending, then processing, then done."""
+        if self.stall:
+            return
         for op_id, op in bank.operations.items():
             if op["status"] == "completed":
                 continue
@@ -265,6 +269,8 @@ class HindsightStub:
             return
         for item in apply[1]:
             bank.llm_total += 3
+            if self.lose_markers:
+                continue
             fact = {"text": item["content"], "context": item["context"]}
             did = item["metadata"]["decision_id"]
             existing = bank.observations.get(did)
