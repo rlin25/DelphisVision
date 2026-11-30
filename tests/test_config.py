@@ -33,7 +33,9 @@ def test_contract_config_loads_with_env_substituted() -> None:
     config = load_config(CONTRACT, ENV)
     assert isinstance(config, Config)
     assert config.app.public_base_url == "https://app.test"
-    assert config.llm.classifier_model == "classifier-model-id"
+    assert config.llm.classifier_model == "claude-haiku-5-5"
+    prices = config.llm.prices_usd_per_mtok[config.llm.classifier_model]
+    assert (prices.input, prices.output) == (0.10, 0.50)
     assert config.hindsight.base_url == "http://hindsight.test:8888"
     assert config.slack.channel_id == "C0TEST"
     assert config.app.api_base_path == "/delphisvision/api"
@@ -120,6 +122,32 @@ def test_floor_above_auto_apply() -> None:
 
     assert problems_for(mutate) == [
         "classifier: floor (0.95) must not be greater than auto_apply (0.9)"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("variables", "names"),
+    [
+        (["CLASSIFIER_MODEL"], "classifier_model"),
+        (["ADVERSARY_MODEL"], "adversary_model"),
+        (["CLASSIFIER_MODEL", "ADVERSARY_MODEL"], "classifier_model, adversary_model"),
+    ],
+)
+def test_every_configured_model_needs_a_price(variables: list[str], names: str) -> None:
+    env = {**ENV, **dict.fromkeys(variables, "unpriced-model-id")}
+    with pytest.raises(ConfigError) as caught:
+        load_config(CONTRACT, env)
+    assert caught.value.problems == [f"llm: no prices_usd_per_mtok entry for {names}"]
+
+
+def test_prices_must_be_positive_and_complete() -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        data["llm"]["prices_usd_per_mtok"]["claude-haiku-5-5"] = {"input": 0}
+
+    path = "llm.prices_usd_per_mtok.claude-haiku-5-5"
+    assert problems_for(mutate) == [
+        f"{path}.input: Input should be greater than 0 (got 0)",
+        f"{path}.output: required key is missing",
     ]
 
 
