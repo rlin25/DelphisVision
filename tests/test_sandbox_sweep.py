@@ -15,7 +15,7 @@ import pytest
 import redis
 from config_values import CONTRACT, ENV
 from drift.contract_tools import ContractClient
-from test_sessions import SEED, SESSION, SlowCloneMemory, Visit
+from test_sessions import SEED, SESSION, SlowCloneMemory, Visit  # noqa: F401  (SESSION re-exported)
 
 from dv_api import outbox, sandbox_sweep
 from dv_api.config import Config, load_config
@@ -157,37 +157,8 @@ def _counts(db: psycopg.Connection, sbx: uuid.UUID) -> dict[str, int]:
 
 
 # ---------------------------------------------------------------------------
-# S15
+# Around S15 (the scenario itself is tests/scenarios/test_s15_bank_expiry.py)
 # ---------------------------------------------------------------------------
-
-
-def test_s15_idle_sandbox_is_deleted_and_the_same_cookie_gets_a_fresh_one(
-    visit: Visit, db: psycopg.Connection, r: redis.Redis, memory: FlakyDeleteMemory, config: Config
-) -> None:
-    browser = visit()
-    cookie = browser.post(SESSION).cookies["dv_session"]
-    sbx, bank, _ = _sandbox_of(db, cookie)
-    _use(db, r, sbx)
-    assert r.exists(outbox.stream_key(sbx)) and bank in memory.banks
-    seed_rows = _counts(db, _one(db, "SELECT sandbox_id FROM sandboxes WHERE kind = 'seed'")[0])
-
-    _idle(db, sbx, config)
-    assert sandbox_sweep.sweep(db, memory, r) == sandbox_sweep.SweepResult(1, 1, 0)
-
-    assert _sandbox_of(db, cookie)[2] == "deleted"
-    assert bank not in memory.banks
-    assert not r.exists(outbox.stream_key(sbx))
-    assert set(_counts(db, sbx).values()) == {0}
-    seed = _one(db, "SELECT sandbox_id FROM sandboxes WHERE kind = 'seed'")[0]
-    assert _counts(db, seed) == seed_rows and "dv-seed" in memory.banks
-
-    # A request on the expired session is told to start over, and starting over works.
-    assert browser.get(EVENTS, headers={"Cookie": f"dv_session={cookie}"}).status_code == 404
-    response = browser.post(SESSION, headers={"Cookie": f"dv_session={cookie}"})
-    assert response.status_code == 200
-    fresh, fresh_bank, state = _sandbox_of(db, response.cookies["dv_session"])
-    assert fresh != sbx and state == "ready" and fresh_bank in memory.banks
-    assert _one(db, "SELECT count(*) FROM decisions WHERE sandbox_id = %s", fresh)[0] > 0
 
 
 def test_a_sandbox_still_within_its_idle_time_is_left_alone(
