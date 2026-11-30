@@ -221,7 +221,10 @@ class Dispatcher:
 
     def eligible(self, issue):
         d = dv_of(issue["title"])
-        if not d or d in self.state or self.is_done(issue):
+        if not d or self.is_done(issue):
+            return False
+        rec = self.state.get(d)
+        if rec and not (rec["status"] == "retrying" and time.time() >= rec.get("retry_at", 0)):
             return False
         if issue["state"]["type"] not in ("backlog", "unstarted"):
             return False
@@ -241,6 +244,23 @@ class Dispatcher:
         f.write_text(PROMPT.format(dv=dv, ident=issue["identifier"], title=issue["title"], desc=issue.get("description") or "(none)"))
         return f
 
+    def orca_repo(self):
+        """`id:<repoId>` of this repo in Orca, found from `orca worktree ps --json` (the main worktree whose path is the repo)."""
+        if self.a.orca_repo:
+            return self.a.orca_repo
+        if not hasattr(self, "_orca_repo"):
+            self._orca_repo = f"path:{self.repo}"
+            try:
+                r = self.run(["orca", "worktree", "ps", "--json"], check=False)
+                for w in (json.loads(r.stdout or "{}").get("result", {}).get("worktrees") or []):
+                    if w.get("repoId") and os.path.realpath(w.get("path", "")) == os.path.realpath(str(self.repo)):
+                        self._orca_repo = f"id:{w['repoId']}"
+                        break
+            except (ValueError, OSError, subprocess.TimeoutExpired):
+                pass
+            log(f"  orca repo selector: {self._orca_repo}")
+        return self._orca_repo
+
     def launch(self, dv, issue):
         pf = self.prompt_file(dv, issue)
         name = dv.lower()
@@ -250,11 +270,15 @@ class Dispatcher:
             log(f"  [print] would launch {dv} with {pf}")
             return {"launcher": "print"}
         if self.a.launcher == "orca":
-            r = self.run(["orca", "worktree", "create", "--repo", self.a.orca_repo or f"path:{self.repo}", "--name", name, "--json"])
+            cmd0 = ["orca", "worktree", "create", "--repo", self.orca_repo(), "--name", name, "--json"] + self.a.orca_worktree_args.split()
+            r = self.run(cmd0)
             info = json.loads(r.stdout or "{}")
-            path, wid = find_key(info, ("path", "worktreePath", "cwd")), find_key(info, ("id", "worktreeId"))
+            if info.get("ok") is False:
+                raise RuntimeError(f"orca worktree create refused: {r.stdout[:300]}")
+            # the top-level "id" of Orca's JSON is the request id, so only look for worktree-specific keys
+            path, wid = find_key(info.get("result", info), ("path", "worktreePath")), find_key(info.get("result", info), ("worktreeId",))
             if not (path or wid):
-                raise RuntimeError(f"could not read a worktree path or id from: {r.stdout[:200]}")
+                raise RuntimeError(f"could not read a worktree path or id from: {r.stdout[:300]}")
             sel = f"path:{path}" if path else f"id:{wid}"
             cmd = f'claude {extra} "{instr}"'.replace("  ", " ")
             self.run(["orca", "terminal", "create", "--worktree", sel, "--command", cmd, "--json"])
@@ -332,6 +356,7 @@ class Dispatcher:
         ready = sorted((i for i in self.issues.values() if self.eligible(i)),
                        key=lambda i: (i["priority"] or 9, int(dv_of(i["title"])[3:])))
         log(f"tick: {active} running, {len(ready)} ready, {sum(1 for i in self.issues.values() if self.is_done(i))}/{len(self.issues)} done")
+        fails = 0
         for i in ready:
             if active >= self.a.max_active:
                 break
@@ -348,17 +373,24 @@ class Dispatcher:
             try:
                 self.move(i, "started")
                 info = self.launch(dv, i)
-            except Exception as e:  # launcher or Linear failure: put the issue back, record nothing
-                log(f"  FAILED to start {dv}: {e}")
-                i["state"] = prev
+            except Exception as e:  # launcher or Linear failure: put the issue back and retry later with backoff
+                tries = self.state.get(dv, {}).get("tries", 0) + 1
+                gave_up = tries >= self.a.max_tries
+                log(f"  FAILED to start {dv} (attempt {tries}/{self.a.max_tries}): {e}" + (" -- giving up; run `forget` to retry" if gave_up else ""))
                 s = self.state_id("backlog") if prev["type"] == "backlog" else prev
-                if s and not self.a.dry_run:
+                i["state"] = prev
+                if s:
                     try:
                         gql(self.key, M_MOVE, {"id": i["id"], "s": s["id"]})
                     except LinearError:
                         pass
-                self.state[dv] = {"issue": i["identifier"], "status": "failed", "started": time.time(), "launcher": self.a.launcher}
+                self.state[dv] = {"issue": i["identifier"], "status": "failed" if gave_up else "retrying", "tries": tries,
+                                  "started": time.time(), "retry_at": time.time() + min(900, 60 * 2 ** tries), "launcher": self.a.launcher}
                 self.save()
+                fails += 1
+                if fails >= 2:  # two failures in one tick looks systemic (Orca closed, no network): stop and wait
+                    log("  two launch failures in one tick; waiting for the next tick")
+                    break
                 continue
             self.state[dv] = dict({"issue": i["identifier"], "status": "running", "started": time.time()}, **info)
             self.save()
@@ -386,12 +418,14 @@ def main():
     ap.add_argument("--team", default="DEL")
     ap.add_argument("--repo-path", default="~/DelphisVision")
     ap.add_argument("--launcher", choices=["orca", "headless", "print"], default="orca")
-    ap.add_argument("--orca-repo", default="", help="value for `orca worktree create --repo` (default path:<repo-path>; use id:<repoId> if that fails)")
+    ap.add_argument("--orca-repo", default="", help="value for `orca worktree create --repo` (default: found automatically as id:<repoId>)")
+    ap.add_argument("--orca-worktree-args", default="", help="extra flags for `orca worktree create`, for example '--setup run'")
     ap.add_argument("--claude-args", default="", help="extra arguments for claude, for example a model or permission mode")
     ap.add_argument("--worktree-root", default="~/dispatch-worktrees", help="headless launcher only")
     ap.add_argument("--base", default="origin/main", help="headless launcher only")
     ap.add_argument("--max-active", type=int, default=4)
     ap.add_argument("--max-per-day", type=int, default=60)
+    ap.add_argument("--max-tries", type=int, default=4, help="launch attempts per issue (with growing waits) before it is marked failed")
     ap.add_argument("--max-hours", type=float, default=3.0, help="free the slot of a run with no merged PR after this long")
     ap.add_argument("--interval", type=int, default=60)
     ap.add_argument("--exclude", default="DV-010,DV-026,DV-080,DV-081,DV-082,DV-092",
