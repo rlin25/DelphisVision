@@ -21,7 +21,7 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["dv_api", "dv_api.db"]
+packages = ["dv_api", "dv_api.db", "dv_api.memory"]
 
 [tool.setuptools.package-data]
 "dv_api.db" = ["migrations/*.sql"]
