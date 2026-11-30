@@ -1,20 +1,38 @@
-"""Delphi's Vision API (DV-012 stub).
+"""Delphi's Vision API.
 
 Every route is served under BASE_PATH so the same URLs work behind Caddy
 (which forwards /delphisvision/api/* unchanged) and when the container is hit
-directly. Contract routes from contracts/openapi.yaml will mount at
-BASE_PATH + "/v1" in later issues.
+directly. Contract routes from contracts/openapi.yaml mount at BASE_PATH + "/v1".
 """
+
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
+from dv_api import events
+
 BASE_PATH = "/delphisvision/api"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # The client connects on first use; without REDIS_URL the event stream answers 503.
+    app.state.redis = events.redis_client() if os.environ.get("REDIS_URL") else None
+    try:
+        yield
+    finally:
+        if app.state.redis is not None:
+            await app.state.redis.aclose()
+
 
 app = FastAPI(
     title="Delphi's Vision API",
     docs_url=f"{BASE_PATH}/docs",
     openapi_url=f"{BASE_PATH}/openapi.json",
     redoc_url=None,
+    lifespan=lifespan,
 )
 
 router = APIRouter(prefix=BASE_PATH)
@@ -27,3 +45,4 @@ def healthz() -> dict[str, str]:
 
 
 app.include_router(router)
+app.include_router(events.router, prefix=f"{BASE_PATH}/v1")
