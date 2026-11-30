@@ -38,8 +38,10 @@ class DecisionVersionText:
 
 @dataclass
 class RetainHandle:
-    memory_id: str | None   # from the retain response (?)
+    memory_id: str | None   # always None on the real Hindsight server (retain returns no memory IDs, measured in the spike); the fake may set it
     operation_id: str | None  # when async
+    decision_id: str        # evidence_for finds the observation by this
+    version: int            # matches the [D-xxx vN] marker in history
 
 @dataclass
 class Candidate:
