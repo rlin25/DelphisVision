@@ -54,6 +54,11 @@ paths:
               schema: { $ref: '#/components/schemas/MessageAccepted' }
         '204':
           description: Dropped because origin is system
+        '404':
+          description: No active session (no valid dv_session cookie, or its sandbox is not ready); call POST /session first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '413':
           description: Text exceeds the length cap; no model call was made
           content:
