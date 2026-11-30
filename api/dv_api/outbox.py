@@ -28,6 +28,7 @@ from uuid import UUID
 
 import psycopg
 import redis
+from psycopg.pq import TransactionStatus
 from psycopg.types.json import Jsonb
 
 from dv_api.db import connect
@@ -37,6 +38,10 @@ log = logging.getLogger(__name__)
 # contracts/config.yaml events.*; DV-020's config loader will supply these.
 DEFAULT_STREAM_MAXLEN = 1000
 DEFAULT_SWEEP_SECONDS = 5.0
+
+# Bound on each Redis connect and reply. A publish holds the sandbox's advisory lock while it talks
+# to Redis, so without a bound a stalled Redis would hang the caller and block the sweeper.
+REDIS_TIMEOUT_SECONDS = 2.0
 
 # contracts/events.schema.json properties.type.enum (a drift test keeps these equal).
 EVENT_TYPES = frozenset(
@@ -134,9 +139,13 @@ def publish_sandbox(
 ) -> int:
     """Publish the sandbox's unpublished events in ``seq`` order. Returns how many were marked.
 
-    ``conn`` must not be inside a transaction: this opens and commits its own. If Redis fails, the
-    transaction rolls back and the rows stay unpublished for the next attempt.
+    ``conn`` must not be inside a transaction: this opens and commits its own. Inside one, it would
+    put uncommitted events on the stream, and after a rollback the event that reuses the ``seq``
+    would be taken for already added and lost, so that is an error. If Redis fails, the transaction
+    rolls back and the rows stay unpublished for the next attempt.
     """
+    if conn.info.transaction_status in (TransactionStatus.INTRANS, TransactionStatus.INERROR):
+        raise RuntimeError("publish_sandbox called inside an open transaction; commit first")
     sbx = UUID(str(sandbox_id))
     key = stream_key(sbx)
     with conn.transaction():
@@ -201,7 +210,11 @@ def redis_client(url: str | None = None) -> redis.Redis:
     target = url or os.environ.get("REDIS_URL")
     if not target:
         raise RuntimeError("REDIS_URL is not set")
-    return redis.Redis.from_url(target)
+    return redis.Redis.from_url(
+        target,
+        socket_timeout=REDIS_TIMEOUT_SECONDS,
+        socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+    )
 
 
 def run_sweeper(settings: SweeperSettings, stop: threading.Event | None = None) -> None:
