@@ -139,13 +139,36 @@ def test_cookie_path_must_match_base_path() -> None:
     assert problems[0].startswith("sessions.cookie_path: String should match pattern")
 
 
-def test_secret_env_names_must_be_names_not_values() -> None:
+@pytest.mark.parametrize("key", ["bot_token_env", "signing_secret_env"])
+@pytest.mark.parametrize("pasted", ["fake-token", "fake-Token-Not-Real", "0fake1Secret2"])
+def test_secret_env_names_must_be_names_and_are_never_echoed(key: str, pasted: str) -> None:
     def mutate(data: dict[str, Any]) -> None:
-        data["slack"]["bot_token_env"] = "xoxb-123"
+        data["slack"][key] = pasted
 
-    problems = problems_for(mutate)
-    assert len(problems) == 1
-    assert problems[0].startswith("slack.bot_token_env: String should match pattern")
+    assert problems_for(mutate) == [
+        f"slack.{key}: must be the name of an environment variable (value not shown)"
+    ]
+
+
+def test_infinite_numbers_are_rejected() -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        data["budget"]["global_daily_usd"] = float("inf")
+
+    assert problems_for(mutate) == [
+        "budget.global_daily_usd: Input should be a finite number (got inf)"
+    ]
+
+
+def test_invalid_yaml_date_is_a_config_error() -> None:
+    with pytest.raises(ConfigError, match="not valid YAML: month must be in 1..12"):
+        parse_config("seed: 2026-99-99", ENV)
+
+
+def test_file_that_is_not_utf8(tmp_path: Path) -> None:
+    bad = tmp_path / "config.yaml"
+    bad.write_bytes(b"app: \xff\xfe")
+    with pytest.raises(ConfigError, match="file is not valid UTF-8"):
+        load_config(bad, ENV)
 
 
 def test_not_yaml_and_not_a_mapping() -> None:

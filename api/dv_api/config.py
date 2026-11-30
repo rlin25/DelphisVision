@@ -51,7 +51,7 @@ class ConfigError(Exception):
 NonEmptyStr = Annotated[str, StringConstraints(min_length=1)]
 UrlPath = Annotated[str, StringConstraints(pattern=r"^/[^\s]*[^/\s]$")]
 HttpUrl = Annotated[str, StringConstraints(pattern=r"^https?://[^\s/]+(/[^\s]*)?$")]
-EnvName = Annotated[str, StringConstraints(pattern=_ENV_NAME.pattern)]
+EnvName = Annotated[str, StringConstraints(pattern=rf"^{_ENV_NAME.pattern}$")]
 PosInt = Annotated[int, Field(gt=0)]
 NonNegInt = Annotated[int, Field(ge=0)]
 PosFloat = Annotated[float, Field(gt=0)]
@@ -59,7 +59,7 @@ Ratio = Annotated[float, Field(ge=0, le=1)]
 
 
 class _Section(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True, allow_inf_nan=False)
 
 
 class AppConfig(_Section):
@@ -300,6 +300,9 @@ def _format_validation_error(
             problems.append(f"{loc}: required key is missing")
         elif item["type"] == "extra_forbidden":
             problems.append(f"{loc}: unknown key")
+        elif loc.endswith("_env"):
+            # Whatever sits here may be a pasted secret, so it must not reach the logs.
+            problems.append(f"{loc}: must be the name of an environment variable (value not shown)")
         elif loc in substituted:
             problems.append(f"{loc}: {message} (value comes from the environment)")
         elif isinstance(value, dict | list):
@@ -313,7 +316,7 @@ def parse_config(text: str, env: Mapping[str, str], source: str = "<string>") ->
     """Parse YAML text, substitute the environment, and validate. Raises ConfigError."""
     try:
         raw = yaml.safe_load(text)
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, ValueError) as exc:  # ValueError: e.g. an impossible date
         raise ConfigError(source, [f"not valid YAML: {exc}"]) from None
     if not isinstance(raw, dict):
         raise ConfigError(source, ["top level must be a mapping of sections"])
@@ -344,4 +347,6 @@ def load_config(path: Path | None = None, env: Mapping[str, str] | None = None) 
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise ConfigError(str(path), [f"cannot read file: {exc.strerror}"]) from None
+    except UnicodeDecodeError:
+        raise ConfigError(str(path), ["file is not valid UTF-8"]) from None
     return parse_config(text, env, source=str(path))
