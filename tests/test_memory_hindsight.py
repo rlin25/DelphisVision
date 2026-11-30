@@ -3,8 +3,12 @@ decision ID parsing fallbacks, the clone poll, and the retain request shape."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import socket
+import threading
+from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from hindsight_stub import HindsightStub
@@ -105,3 +109,85 @@ def test_decision_id_fallbacks(item: dict[str, object], expected: str | None) ->
 def test_ready_reads_health_endpoint(stub: HindsightStub, layer: HindsightMemoryLayer) -> None:
     assert layer.ready() is True
     assert stub.requests[-1] == ("GET", "/health/ready")
+
+
+@pytest.fixture
+def raw_server() -> Iterator[Callable[[bytes], tuple[str, list[bytes]]]]:
+    """Starts servers that answer every request with fixed bytes, then close the connection."""
+    sockets: list[socket.socket] = []
+
+    def start(payload: bytes) -> tuple[str, list[bytes]]:
+        listener = socket.create_server(("127.0.0.1", 0))
+        sockets.append(listener)
+        seen: list[bytes] = []
+
+        def serve() -> None:
+            while True:
+                try:
+                    conn, _ = listener.accept()
+                except OSError:  # listener closed at teardown
+                    return
+                with conn:
+                    seen.append(conn.recv(65536))
+                    conn.sendall(payload)
+
+        threading.Thread(target=serve, daemon=True).start()
+        return f"http://127.0.0.1:{listener.getsockname()[1]}", seen
+
+    yield start
+    for listener in sockets:
+        listener.close()
+
+
+@pytest.mark.parametrize(
+    ("payload", "kind", "attempts"),
+    [
+        (b'HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n{"res', "unreachable", 2),
+        (b"HTTP/1.1 503 Down\r\nContent-Length: 500\r\n\r\n{", "unreachable", 2),
+        (b"not http\r\n\r\n", "unreachable", 2),
+        (b"HTTP/1.1 422 Bad\r\nContent-Length: 500\r\n\r\n{", "rejected", 1),
+    ],
+    ids=["truncated-200", "truncated-503", "bad-status-line", "truncated-422"],
+)
+def test_broken_responses_raise_memory_layer_error(
+    raw_server: Callable[[bytes], tuple[str, list[bytes]]],
+    payload: bytes,
+    kind: str,
+    attempts: int,
+) -> None:
+    url, seen = raw_server(payload)
+    with pytest.raises(MemoryLayerError) as err:
+        HindsightMemoryLayer(url, timeout_seconds=1).recall_candidates("dv-a", query="launch")
+    assert err.value.kind == kind
+    assert len(seen) == attempts
+
+
+def test_evidence_is_not_ready_from_a_history_read_before_consolidation_finished(
+    stub: HindsightStub, layer: HindsightMemoryLayer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layer.create_bank("dv-a", BankConfig())
+    v1 = layer.retain_version("dv-a", replace(V, version=1))
+    while layer.evidence_for("dv-a", v1).status != "ready":
+        pass
+    handle = layer.retain_version("dv-a", replace(V, version=2))
+    consolidation = handle.operation_id
+    assert consolidation
+
+    # The retain operation is done while consolidation is still pending, and consolidation
+    # finishes just after the adapter has read the (still old) history.
+    dispatch = stub.dispatch
+
+    def racing(method: str, path: str, body: object) -> tuple[int, Any]:
+        if path.endswith(f"/operations/{consolidation}"):
+            return 200, {"operation_id": consolidation, "status": "completed"}
+        response = dispatch(method, path, body)
+        if path.endswith("/history"):
+            stub._complete(stub.banks["dv-a"], consolidation)
+        return response
+
+    monkeypatch.setattr(stub, "dispatch", racing)
+    assert layer.evidence_for("dv-a", handle).status == "gathering"
+    ev = layer.evidence_for("dv-a", handle)
+    assert ev.status == "ready"
+    assert [q.source_message_id for q in ev.quotes] == [V.source_message_id]
+    assert len(ev.history) == 1
