@@ -3,8 +3,9 @@
 target-version = "py312"
 line-length = 100
 src = ["api"]
-# Fixed inputs (AGENTS.md) and the one-off spike harness are not ours to reformat.
-extend-exclude = ["spike", "contracts", "seed", "design"]
+# Fixed inputs (AGENTS.md), the one-off spike harness and the owner's dispatcher are not ours
+# to reformat.
+extend-exclude = ["spike", "contracts", "seed", "design", "tools/dispatch.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "ANN"]

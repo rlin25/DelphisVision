@@ -8,6 +8,7 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "fastapi==0.162.5",
+  "psycopg[binary]==3.2.13",
   "uvicorn==0.54.0",
 ]
 
@@ -19,4 +20,7 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["dv_api"]
+packages = ["dv_api", "dv_api.db"]
+
+[tool.setuptools.package-data]
+"dv_api.db" = ["migrations/*.sql"]
