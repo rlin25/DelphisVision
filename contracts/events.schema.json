@@ -20,6 +20,7 @@
         "ghost.expired",
         "adversary.challenge",
         "evidence.ready",
+        "evidence.unavailable",
         "message.failed",
         "usage.updated",
         "system.degraded",
@@ -64,6 +65,10 @@
     {
       "if": { "properties": { "type": { "const": "evidence.ready" } } },
       "then": { "properties": { "payload": { "$ref": "#/$defs/EvidencePayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "evidence.unavailable" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/EvidenceUnavailablePayload" } } }
     },
     {
       "if": { "properties": { "type": { "const": "message.failed" } } },
@@ -156,6 +161,7 @@
       "required": ["decision_id", "quotes"],
       "properties": {
         "decision_id": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1, "description": "The version this evidence is for. Clients that see it attach the evidence to that version, not to the decision's current one." },
         "quotes": {
           "type": "array",
           "items": {
@@ -169,6 +175,15 @@
         },
         "reconciled": { "type": "boolean", "description": "False if Postgres and Hindsight disagree. Client shows a flag." }
       }
+    },
+    "EvidenceUnavailablePayload": {
+      "type": "object",
+      "required": ["decision_id", "version"],
+      "properties": {
+        "decision_id": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1 }
+      },
+      "description": "The evidence of one version will not arrive (retain or consolidation gave up). The client leaves the gathering state and shows evidence as unavailable."
     },
     "FailedPayload": {
       "type": "object",
