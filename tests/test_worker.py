@@ -256,7 +256,8 @@ def test_pending_cap_drops_without_charging(conn: psycopg.Connection, sandbox: U
     assert conn.execute(
         "SELECT counted FROM usage_ledger WHERE message_id = %s", (message_id,)
     ).fetchall() == [(False,)]
-    assert [e for e in events(conn, sandbox) if e["type"] == "usage.updated"] == []
+    usage = [e["payload"] for e in events(conn, sandbox) if e["type"] == "usage.updated"]
+    assert usage[-1]["used"] == 0
 
 
 def test_claim_processes_a_message_once(conn: psycopg.Connection, sandbox: UUID) -> None:

@@ -38,7 +38,7 @@ from dv_api.config import Config
 from dv_api.enqueue import PROCESS_MESSAGE_TASK
 from dv_api.memory import MemoryLayer, MemoryLayerError
 from dv_api.outbox import publish_sandbox, write_event
-from dv_api.usage import read_usage
+from dv_api.usage import release_message_usage
 
 log = logging.getLogger(__name__)
 
@@ -235,10 +235,10 @@ def _attempt(
             message.text,
             candidates.candidates,
             client=deps.client,
-            llm=config.llm,
+            config=config,
             sandbox_id=message.sandbox_id,
             message_id=message.message_id,
-            count_failed_attempts=config.budget.count_failed_attempts,
+            transaction_id=message.transaction_id,
         )
     except ModelCallError:
         conn.commit()  # keep the zero-token ledger row of the failed call
@@ -289,7 +289,7 @@ def _decide(
         drop = "target_not_candidate"
     if drop is not None:
         _finish(conn, message, result, "dropped", drop)
-        _charge(conn, message, result, deps)
+        _charge(conn, message)
         return make("dropped", drop)
 
     # f. too many pending ghosts: refused and not counted in the meter
@@ -298,10 +298,7 @@ def _decide(
         (message.sandbox_id,),
     ).fetchone()
     if pending is not None and pending[0] >= config.review.max_pending_ghosts_per_sandbox:
-        conn.execute(
-            "UPDATE usage_ledger SET counted = false WHERE message_id = %s AND kind = 'classify'",
-            (message.message_id,),
-        )
+        release_message_usage(conn, config, message_id=message.message_id)
         _finish(conn, message, result, "dropped", "pending_cap")
         return make("dropped", "pending_cap")
 
@@ -310,7 +307,7 @@ def _decide(
 
     # i. processed, meter charged, usage.updated
     _finish(conn, message, result, "processed", None)
-    _charge(conn, message, result, deps)
+    _charge(conn, message)
     return make("processed", None, ghost_id)
 
 
@@ -347,32 +344,14 @@ def _finish(
     )
 
 
-def _charge(
-    conn: psycopg.Connection, message: ClaimedMessage, result: ClassifierResult, deps: WorkerDeps
-) -> None:
-    """Mark the message counted in the meter and emit ``usage.updated``.
+def _charge(conn: psycopg.Connection, message: ClaimedMessage) -> None:
+    """Mark the message counted in the meter.
 
-    The meter itself is summed from ``usage_ledger`` (``dv_api.usage``), where the classifier's
-    counted row already is. Sandboxes without a session (seed, Slack, synthetic) have no meter.
+    The classifier's ledger row, the session's mirror columns and ``usage.updated`` were written
+    by ``classify_and_record`` (``dv_api.usage.record_usage``) in this transaction.
     """
-    row = conn.execute(
-        "UPDATE sessions SET messages_counted = messages_counted + 1"
-        " WHERE sandbox_id = %s RETURNING session_id",
-        (message.sandbox_id,),
-    ).fetchone()
     conn.execute(
         "UPDATE messages SET counted_in_meter = true WHERE message_id = %s", (message.message_id,)
-    )
-    if row is None:
-        return
-    usage = read_usage(conn, row[0], deps.config.budget)
-    write_event(
-        conn,
-        message.sandbox_id,
-        "usage.updated",
-        transaction_id=message.transaction_id,
-        origin="system",
-        payload={"used": usage.used_usd, "limit": usage.limit_usd, "state": usage.state},
     )
 
 
