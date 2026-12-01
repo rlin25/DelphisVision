@@ -87,5 +87,7 @@ jobs:
       # lib/api/schema.d.ts must match contracts/openapi.yaml (regenerate with npm run gen:api).
       - run: npm run check:api
       - run: npm run typecheck
+      # Design tokens only (DESIGN-BRIEF): no raw hex/rgb/hsl colors or px in app/ and components/.
+      - run: npm run lint:tokens
       # Unit tests (vitest): store ordering, duplicates and resync (DV-062).
       - run: npm test

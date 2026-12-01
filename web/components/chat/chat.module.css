@@ -128,8 +128,8 @@
   color: var(--dv-withdrawn);
 }
 
-/* Pending proposals: the one gold element of the column (DESIGN-BRIEF rule 2). Dashed like the
-   ghost node it stands for. */
+/* Pending proposals: the one gold element of the column (DESIGN-BRIEF rule 2), solid gold like
+   the mock's .pending; the "Proposed · v4" label and countdown are its shape cue. */
 .pending {
   flex: none;
   max-height: 60%;
@@ -140,7 +140,7 @@
 }
 
 .card {
-  border: thin dashed var(--dv-gold);
+  border: thin solid var(--dv-gold);
   background: var(--dv-gold-soft);
   border-radius: var(--dv-radius);
   padding: var(--dv-s3);
@@ -218,6 +218,7 @@
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--dv-s2);
   margin-top: var(--dv-s3);
   align-items: center;
@@ -244,7 +245,7 @@
   border: thin solid var(--dv-line);
   color: var(--dv-text-2);
   border-radius: var(--dv-radius-sm);
-  padding: var(--dv-s1) var(--dv-s3);
+  padding: calc(var(--dv-s1) * 1.5) var(--dv-s3);
   font: 500 var(--dv-text-sm) var(--dv-font-body);
   cursor: pointer;
 }
@@ -287,14 +288,14 @@
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--dv-s2);
+  gap: calc(var(--dv-s1) * 1.5);
 }
 
 .chip {
   background: transparent;
   border: thin solid var(--dv-line);
-  border-radius: calc(var(--dv-radius) * 2);
-  padding: var(--dv-s1) var(--dv-s3);
+  border-radius: 999em;
+  padding: var(--dv-s1) calc(var(--dv-s1) * 2.5);
   font: var(--dv-text-xs) var(--dv-font-body);
   color: var(--dv-text-2);
   text-align: left;
@@ -322,10 +323,10 @@
   box-sizing: border-box;
   width: 100%;
   resize: none;
-  background: var(--dv-bg);
+  background: transparent;
   border: thin solid var(--dv-line);
   border-radius: var(--dv-radius);
-  padding: var(--dv-s3);
+  padding: calc(var(--dv-s1) * 2.5) var(--dv-s3);
   color: var(--dv-text);
   font: var(--dv-text-sm) var(--dv-font-body);
 }
