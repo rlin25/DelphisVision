@@ -1,0 +1,253 @@
+/* Decision graph. Values come only from design/tokens.css (DESIGN-BRIEF implementation rules).
+   Node states (DV-061) follow DESIGN-BRIEF rule 4: every status has a shape cue as well as a
+   color, and gold appears only on ghosts (dashed outline, ghost edge, confidence bar, badge). */
+
+.dv-graph {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.dv-graph--loading {
+  display: grid;
+  place-content: center;
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-sm);
+}
+
+.dv-graph .react-flow {
+  --xy-background-color: var(--dv-bg);
+  --xy-node-border-radius: var(--dv-radius);
+  --xy-edge-stroke: var(--dv-line);
+  --xy-attribution-background-color: transparent;
+  background: var(--dv-bg);
+}
+
+.dv-graph .react-flow__attribution a {
+  color: var(--dv-text-3);
+  font-size: var(--dv-text-xs);
+}
+
+/* Lanes and axis sit behind the version nodes and never take the pointer. */
+.dv-graph .react-flow__node-lane,
+.dv-graph .react-flow__node-axis {
+  pointer-events: none;
+}
+
+.dv-lane {
+  width: 100%;
+  height: 100%;
+  border-top: thin solid var(--dv-line-soft);
+  background: var(--dv-surface);
+  border-radius: var(--dv-radius-sm);
+  opacity: 0.55;
+}
+
+.dv-lane__label {
+  display: block;
+  padding: var(--dv-s4) var(--dv-s4);
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.dv-axis {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  color: var(--dv-text-3);
+  font-size: var(--dv-text-xs);
+  font-feature-settings: var(--dv-num);
+  letter-spacing: 0.04em;
+  border-left: thin solid var(--dv-line);
+  padding-left: var(--dv-s2);
+}
+
+.dv-axis--proposed {
+  color: var(--dv-text-2);
+  border-left-style: dashed;
+}
+
+/* Version node card. */
+.dv-node {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--dv-s1);
+  padding: 0 var(--dv-s3);
+  background: var(--dv-surface);
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius);
+  color: var(--dv-text);
+  font-family: var(--dv-font-body);
+}
+
+.dv-node__title {
+  font-size: var(--dv-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dv-node__meta {
+  display: flex;
+  gap: var(--dv-s1);
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-xs);
+  font-feature-settings: var(--dv-num);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.dv-node__ver {
+  font-weight: 600;
+}
+
+/* Confidence bar: a thin track with a fill set per node (--dv-conf-fill, a percentage). */
+.dv-conf {
+  display: block;
+  height: var(--dv-s1);
+  width: 60%;
+  border-radius: var(--dv-radius-sm);
+  background: var(--dv-line);
+  overflow: hidden;
+}
+.dv-conf > i {
+  display: block;
+  height: 100%;
+  width: var(--dv-conf-fill, 0%);
+  background: var(--dv-active);
+}
+
+/* active: solid outline in the active color, "active" note, confidence bar when known */
+.dv-node--active {
+  border: medium solid var(--dv-active);
+}
+
+/* superseded: thin outline, faded text, "replaced by" note (dotted supersedes edge) */
+.dv-node--superseded {
+  background: var(--dv-bg);
+  border: thin solid var(--dv-line);
+}
+.dv-node--superseded .dv-node__title,
+.dv-node--superseded .dv-node__meta {
+  opacity: 0.7;
+}
+.dv-node--superseded .dv-node__note {
+  color: var(--dv-superseded);
+}
+
+/* withdrawn: struck-through title and a "withdrawn" label */
+.dv-node--withdrawn {
+  background: var(--dv-bg);
+  border: thin solid var(--dv-line);
+}
+.dv-node--withdrawn .dv-node__title {
+  text-decoration: line-through;
+  text-decoration-color: var(--dv-withdrawn);
+  color: var(--dv-text-2);
+}
+.dv-node--withdrawn .dv-node__meta {
+  color: var(--dv-withdrawn);
+}
+
+/* ghost (pending): dashed gold outline, translucent fill, slow breathing pulse */
+.dv-ghost {
+  background: var(--dv-gold-soft);
+  border: medium dashed var(--dv-gold);
+  box-shadow: 0 0 var(--dv-s3) var(--dv-gold-glow);
+  animation:
+    dv-ghost-in var(--dv-t-ghost-in) var(--dv-ease) both,
+    dv-ghost-breathe var(--dv-t-pulse) ease-in-out var(--dv-t-ghost-in) infinite;
+}
+.dv-ghost .dv-ghost__ver {
+  color: var(--dv-gold);
+}
+.dv-ghost .dv-conf > i {
+  background: var(--dv-gold);
+}
+
+/* cancellation ghost: the proposal is a withdrawal, so its title is struck with a dashed line */
+.dv-ghost--cancellation .dv-node__title {
+  text-decoration: line-through dashed var(--dv-gold);
+  color: var(--dv-text-2);
+}
+
+/* competing ghosts: a numbered "⇄ 1/2" marker in the corner, one per fork branch */
+.dv-ghost__compete {
+  position: absolute;
+  top: var(--dv-s1);
+  right: var(--dv-s2);
+  padding: 0 var(--dv-s1);
+  border: thin dashed var(--dv-gold);
+  border-radius: var(--dv-radius-sm);
+  background: var(--dv-bg);
+  color: var(--dv-gold);
+  font-size: var(--dv-text-xs);
+  font-feature-settings: var(--dv-num);
+  line-height: 1.4;
+}
+.dv-ghost--competing .dv-node__title {
+  padding-right: var(--dv-s6);
+}
+
+@keyframes dv-ghost-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dv-ghost-breathe {
+  50% {
+    border-color: var(--dv-gold-glow);
+    box-shadow: 0 0 var(--dv-s1) var(--dv-gold-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-ghost {
+    animation: none;
+  }
+}
+
+.react-flow__node.selected .dv-node {
+  outline: medium solid var(--dv-text);
+}
+
+.dv-handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Edges: version chains, supersedes (dotted) and relates. */
+.dv-edge--chain .react-flow__edge-path {
+  stroke: var(--dv-active);
+  stroke-opacity: 0.5;
+  stroke-width: 1.5;
+}
+.dv-edge--supersedes .react-flow__edge-path {
+  stroke: var(--dv-text-3);
+  stroke-dasharray: 2 4;
+  stroke-width: 1.5;
+}
+.dv-edge--relates .react-flow__edge-path {
+  stroke: var(--dv-line);
+  stroke-width: 1.5;
+}
+/* ghost: links a pending ghost to the version it would revise or withdraw */
+.dv-edge--ghost .react-flow__edge-path {
+  stroke: var(--dv-gold);
+  stroke-dasharray: 5 5;
+  stroke-width: 1.8;
+}

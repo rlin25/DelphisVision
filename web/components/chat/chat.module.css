@@ -1,0 +1,341 @@
+/* Chat column (design/reference-mock.html .chat). Colors, type and spacing only from tokens.css;
+   sizes in rem or token multiples, never raw px. Gold appears only on the pending proposal card. */
+.panel {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dv-s3);
+  padding: var(--dv-s4);
+  background: var(--dv-surface);
+  color: var(--dv-text);
+  font-family: var(--dv-font-body);
+  font-size: var(--dv-text-sm);
+}
+
+.heading {
+  margin: 0;
+  font: 500 var(--dv-text-xs) var(--dv-font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dv-text-3);
+}
+
+.transcript {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dv-s2);
+}
+
+.hint {
+  color: var(--dv-text-2);
+  line-height: 1.45;
+}
+
+.end {
+  min-height: 0;
+}
+
+.user {
+  background: var(--dv-surface-2);
+  border-radius: var(--dv-radius);
+  padding: var(--dv-s3);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.user[data-state="refused"] {
+  border: thin dashed var(--dv-line);
+  color: var(--dv-text-2);
+}
+
+.author {
+  display: block;
+  font-weight: 600;
+  margin-bottom: var(--dv-s1);
+}
+
+.meta {
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-xs);
+  font-feature-settings: var(--dv-num);
+}
+
+/* System replies: outline instead of fill; the glyph and border style carry the status. */
+.system {
+  display: flex;
+  gap: var(--dv-s2);
+  align-items: baseline;
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius);
+  padding: var(--dv-s3);
+  color: var(--dv-text-2);
+  line-height: 1.45;
+}
+
+.system strong {
+  color: var(--dv-text);
+  font-weight: 600;
+}
+
+.system .btn {
+  margin-left: var(--dv-s2);
+}
+
+.glyph {
+  flex: none;
+  width: 1em;
+  text-align: center;
+  font-weight: 600;
+}
+
+.system[data-tone="proposal"] {
+  border-style: dashed;
+}
+.system[data-tone="proposal"] .glyph {
+  color: var(--dv-gold);
+}
+.system[data-tone="success"] {
+  border-left: var(--dv-s1) solid var(--dv-active);
+}
+.system[data-tone="success"] .glyph {
+  color: var(--dv-active);
+}
+.system[data-tone="rejected"] .glyph,
+.system[data-tone="error"] .glyph {
+  color: var(--dv-rejected);
+}
+.system[data-tone="error"] {
+  border-left: var(--dv-s1) solid var(--dv-rejected);
+}
+.system[data-tone="expired"] {
+  border-style: dotted;
+}
+.system[data-tone="expired"] .glyph {
+  color: var(--dv-expired);
+}
+.system[data-tone="warning"] {
+  border-left: var(--dv-s1) double var(--dv-withdrawn);
+}
+.system[data-tone="warning"] .glyph {
+  color: var(--dv-withdrawn);
+}
+
+/* Pending proposals: the one gold element of the column (DESIGN-BRIEF rule 2). Dashed like the
+   ghost node it stands for. */
+.pending {
+  flex: none;
+  max-height: 60%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dv-s2);
+}
+
+.card {
+  border: thin dashed var(--dv-gold);
+  background: var(--dv-gold-soft);
+  border-radius: var(--dv-radius);
+  padding: var(--dv-s3);
+  animation: arrive var(--dv-t-ghost-in) var(--dv-ease) both;
+}
+
+.card[data-expired] {
+  border-style: dotted;
+  border-color: var(--dv-expired);
+  background: transparent;
+  opacity: 0.7;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(var(--dv-s2));
+  }
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--dv-s2);
+}
+
+.cardLabel {
+  font: 500 var(--dv-text-xs) var(--dv-font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dv-gold);
+  font-feature-settings: var(--dv-num);
+}
+
+.competing {
+  margin-left: auto;
+  font-size: var(--dv-text-xs);
+  color: var(--dv-gold);
+}
+
+.cardTitle {
+  margin-top: var(--dv-s1);
+  font-family: var(--dv-font-display);
+  font-size: var(--dv-text-md);
+  font-weight: 600;
+}
+
+.cardText {
+  margin: var(--dv-s1) 0 0;
+  line-height: 1.4;
+}
+
+.why {
+  margin: var(--dv-s1) 0 0;
+  font-size: var(--dv-text-xs);
+  color: var(--dv-text-2);
+}
+
+.challenge {
+  margin: var(--dv-s2) 0 0;
+  padding-left: var(--dv-s2);
+  border-left: thin solid var(--dv-line);
+  font-family: var(--dv-font-display);
+  font-style: italic;
+  color: var(--dv-text-2);
+}
+
+.challengeLabel {
+  font-family: var(--dv-font-body);
+  font-style: normal;
+  font-size: var(--dv-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.row {
+  display: flex;
+  gap: var(--dv-s2);
+  margin-top: var(--dv-s3);
+  align-items: center;
+}
+
+.countdown {
+  margin-left: auto;
+  color: var(--dv-gold);
+  font-size: var(--dv-text-xs);
+  font-feature-settings: var(--dv-num);
+  white-space: nowrap;
+}
+
+.countdown[data-urgent] {
+  font-weight: 600;
+}
+
+.card[data-expired] .countdown {
+  color: var(--dv-expired);
+}
+
+.btn {
+  background: transparent;
+  border: thin solid var(--dv-line);
+  color: var(--dv-text-2);
+  border-radius: var(--dv-radius-sm);
+  padding: var(--dv-s1) var(--dv-s3);
+  font: 500 var(--dv-text-sm) var(--dv-font-body);
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--dv-text-3);
+  color: var(--dv-text);
+}
+
+.btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.btn:focus-visible,
+.chip:focus-visible,
+.input:focus-visible {
+  outline: thin solid var(--dv-text);
+  outline-offset: var(--dv-s1);
+}
+
+.approve {
+  background: var(--dv-gold);
+  border-color: var(--dv-gold);
+  color: var(--dv-bg);
+}
+
+.approve:hover:not(:disabled) {
+  border-color: var(--dv-gold);
+  color: var(--dv-bg);
+}
+
+.chips {
+  flex: 0 1 auto;
+  min-height: 2rem;
+  max-height: 6.75rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dv-s2);
+}
+
+.chip {
+  background: transparent;
+  border: thin solid var(--dv-line);
+  border-radius: calc(var(--dv-radius) * 2);
+  padding: var(--dv-s1) var(--dv-s3);
+  font: var(--dv-text-xs) var(--dv-font-body);
+  color: var(--dv-text-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chip:hover:not(:disabled) {
+  border-color: var(--dv-text-3);
+  color: var(--dv-text);
+}
+
+.chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.form {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dv-s2);
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  resize: none;
+  background: var(--dv-bg);
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius);
+  padding: var(--dv-s3);
+  color: var(--dv-text);
+  font: var(--dv-text-sm) var(--dv-font-body);
+}
+
+.input::placeholder {
+  color: var(--dv-text-3);
+}
+
+.formRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}

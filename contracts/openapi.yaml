@@ -25,6 +25,8 @@ paths:
               schema: { $ref: '#/components/schemas/SessionInfo' }
         '429':
           description: Too many new sessions from this address, or the demo is at capacity
+          headers:
+            Retry-After: { description: Seconds to wait, sent whenever retry_after_seconds is, schema: { type: integer } }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -54,6 +56,11 @@ paths:
               schema: { $ref: '#/components/schemas/MessageAccepted' }
         '204':
           description: Dropped because origin is system
+        '404':
+          description: No active session (no valid dv_session cookie, or its sandbox is not ready); call POST /session first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '413':
           description: Text exceeds the length cap; no model call was made
           content:
@@ -61,6 +68,8 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '429':
           description: Rate limit, per-session budget, or global daily cap reached
+          headers:
+            Retry-After: { description: Seconds to wait, sent whenever retry_after_seconds is, schema: { type: integer } }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -73,6 +82,13 @@ paths:
         '202': { description: Re-queued }
         '404': { description: Unknown message }
         '409': { description: Message is not in a failed state }
+        '429':
+          description: Message rate limit reached (a retry counts as a message), or a budget cap reached
+          headers:
+            Retry-After: { description: Seconds to wait, sent whenever retry_after_seconds is, schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /events:
     get:
       summary: Server-sent event stream for the visitor's sandbox
@@ -146,6 +162,13 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ReviewResult' }
         '404': { description: Unknown ghost }
+        '429':
+          description: Review action rate limit reached (rate_limits.review_actions_per_session_per_minute)
+          headers:
+            Retry-After: { description: Seconds to wait, sent whenever retry_after_seconds is, schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /usage:
     get:
       summary: Usage meter for the current visitor

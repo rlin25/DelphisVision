@@ -21,7 +21,8 @@ names the last ``seq`` it received.
 * The same gap check runs on every live entry, so a consumer that falls behind the stream's trim
   also gets a resync rather than a silent hole.
 * A comment line is sent every ``events.sse_heartbeat_seconds`` while nothing else is, so idle
-  connections survive proxies.
+  connections survive proxies. Before each one the sandbox is checked; once it has expired the
+  stream ends, and the browser's reconnect gets the no-session 404 (DV-073).
 
 ``system.resync`` is a per-connection message, not an outbox row: its ``event_id`` and
 ``version_counter`` are the newest published ``seq``, the position the stream continues from.
@@ -55,6 +56,9 @@ RETRY_MS = 2000
 READ_COUNT = 100
 
 SESSION_COOKIE = "dv_session"
+# A sandbox a session may use (ghost-state-machine.md section 8): ready and not past its expiry,
+# even if the sandbox sweep has not marked it expiring yet.
+_USABLE = "b.state = 'ready' AND (b.expires_at IS NULL OR b.expires_at > now())"
 _EVENT_ID = re.compile(r"^(\d+)(?:-0)?$")
 
 router = APIRouter()
@@ -122,13 +126,29 @@ async def resolve_session(session_cookie: str | None) -> StreamTarget | None:
             "   WHERE e.sandbox_id = s.sandbox_id AND e.published_at IS NOT NULL),"
             " b.event_counter"
             " FROM sessions s JOIN sandboxes b USING (sandbox_id)"
-            " WHERE s.session_id = %s AND b.state = 'ready'",
+            f" WHERE s.session_id = %s AND {_USABLE}",
             (session_id,),
         )
         row = await cur.fetchone()
     if row is None:
         return None
     return StreamTarget(sandbox_id=row[0], published_seq=int(row[1]), committed_seq=int(row[2]))
+
+
+async def _still_usable(sandbox_id: uuid.UUID) -> bool:
+    """Whether the sandbox can still be used. A database error counts as yes; the next check
+    decides."""
+    try:
+        async with await psycopg.AsyncConnection.connect(
+            os.environ.get("DATABASE_URL", ""), autocommit=True
+        ) as conn:
+            cur = await conn.execute(
+                f"SELECT 1 FROM sandboxes b WHERE b.sandbox_id = %s AND {_USABLE}", (sandbox_id,)
+            )
+            return await cur.fetchone() is not None
+    except psycopg.Error:
+        log.warning("events: cannot check sandbox %s; keeping the stream open", sandbox_id)
+        return True
 
 
 def redis_client() -> aioredis.Redis:
@@ -185,6 +205,10 @@ async def event_stream(
             reason = None
         reply = await r.xread({key: stream_id_for(cursor)}, count=READ_COUNT, block=block_ms)
         if not reply:
+            if not await _still_usable(target.sandbox_id):
+                # The sandbox expired. Ending the stream makes the browser reconnect, receive the
+                # no-session 404 and call POST /session for a fresh sandbox.
+                return
             yield ": heartbeat\n\n"
             continue
         for entry_id, fields in reply[0][1]:

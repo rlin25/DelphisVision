@@ -184,7 +184,8 @@ def listen(base_url: str) -> Iterator[Listen]:
                         listener.messages.put(("event", event_id, json.loads("\n".join(data))))
                         event_id, data = None, []
             except (httpx2.HTTPError, RuntimeError):
-                pass  # closed by the test
+                return  # closed by the test
+            listener.messages.put(("end", None, None))  # closed by the server
 
         threading.Thread(target=read, daemon=True).start()
         first = listener.next()
@@ -447,6 +448,24 @@ def test_a_session_only_sees_its_own_sandbox(
     listener_b.assert_quiet(0.8)
     _emit(aconn, r, sbx_b, 1)
     assert listener_b.next_event()[1]["sandbox_id"] == str(sbx_b)
+
+
+def test_stream_ends_once_its_sandbox_expires(
+    aconn: psycopg.Connection, r: redis.Redis, listen: Listen, base_url: str
+) -> None:
+    """DV-073: the browser's reconnect then gets the no-session 404 and calls POST /session."""
+    sbx, session = _session(aconn, r)
+    listener = listen(session)
+    assert listener.next()[0] == "comment"  # heartbeats while the sandbox is live
+    aconn.execute("UPDATE sandboxes SET expires_at = now() WHERE sandbox_id = %s", (sbx,))
+    kinds = []
+    while not kinds or kinds[-1] != "end":
+        kinds.append(listener.next()[0])
+    assert set(kinds) <= {"comment", "end"}
+    with httpx2.Client(base_url=base_url, timeout=WAIT) as client:
+        response = client.get(EVENTS_PATH, headers={"Cookie": f"dv_session={session}"})
+        assert response.status_code == 404
+        assert response.json()["code"] == "not_found"
 
 
 def test_parse_event_id() -> None:

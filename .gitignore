@@ -13,3 +13,7 @@ web/next-env.d.ts
 tools/linear-map.json
 *:Zone.Identifier
 *:Zone.Identifier
+
+# Load test reports (make loadtest)
+loadtest-report*.md
+backups/

@@ -83,6 +83,40 @@ services:
       disable: true  # the image's healthcheck probes the HTTP API, which this process does not run
     restart: unless-stopped
 
+  # Sandbox sweep (DV-073): expires idle visitor sandboxes and deletes their rows, streams and banks.
+  sandbox-sweep:
+    build:
+      context: api
+      target: runtime
+    command: ["python", "-m", "dv_api.sandbox_sweep"]
+    environment: *app-environment
+    volumes: *app-volumes
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      disable: true  # the image's healthcheck probes the HTTP API, which this process does not run
+    restart: unless-stopped
+
+  # Message worker (DV-033): Celery `dv.process_message` plus the embedded beat that runs the
+  # stale-message sweep. Code lives in api/dv_api/worker; one image for API and worker.
+  worker:
+    build:
+      context: api
+      target: runtime
+    command: ["celery", "-A", "dv_api.worker", "worker", "--beat", "--loglevel=INFO", "--concurrency=4", "--schedule=/tmp/celerybeat-schedule"]
+    environment:
+      <<: *app-environment
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      HINDSIGHT_API_KEY: ${HINDSIGHT_API_KEY:-}
+    volumes: *app-volumes
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      disable: true  # the image's healthcheck probes the HTTP API, which this process does not run
+    restart: unless-stopped
+
   web:
     build:
       context: .

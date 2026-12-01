@@ -1,0 +1,9 @@
+{
+  "description": "A message carrying our delphi_message metadata from another user ID: ignored",
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Slack-Request-Timestamp": "1796169600",
+    "X-Slack-Signature": "v0=d910de51e2a6cc79b89d27816a7f61ae3c850dd9c401ba25c2a7b58e3ea18152"
+  },
+  "body": "{\"token\":\"legacy-verification-token-unused\",\"team_id\":\"T0TEST\",\"api_app_id\":\"A0TEST\",\"event\":{\"type\":\"message\",\"channel\":\"C0TEST\",\"user\":\"U0123ABC\",\"text\":\"Proposed change: Public launch date\",\"ts\":\"1796169599.000450\",\"event_ts\":\"1796169599.000450\",\"channel_type\":\"channel\",\"client_msg_id\":\"6f1e3b6a-2a4d-4f6e-9a55-0d6c2c3e1a01\",\"metadata\":{\"event_type\":\"delphi_message\",\"event_payload\":{\"origin\":\"system\",\"transaction_id\":\"0b9c6f4e-3e57-4a77-8f0f-0f5d7f1c2a10\"}}},\"type\":\"event_callback\",\"event_id\":\"Ev0META00001\",\"event_time\":1796169599,\"authorizations\":[{\"enterprise_id\":null,\"team_id\":\"T0TEST\",\"user_id\":\"U0DELPHIBOT\",\"is_bot\":true,\"is_enterprise_install\":false}],\"is_ext_shared_channel\":false,\"event_context\":\"4-Ev0META00001\"}"
+}
