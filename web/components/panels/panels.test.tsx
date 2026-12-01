@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // DV-063 Done when: selecting any node updates all four panels (timeline, evidence, people,
-// supersession chain), all from the one graph store.
+// supersession chain, now the provenance chain of DV-067), all from the one graph store.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import detailsJson from "../../fixtures/decisions.seed.json";
@@ -16,7 +16,7 @@ import { TimelinePanel } from "./TimelinePanel";
 const seed = seedJson as GraphSnapshot;
 const details = detailsJson as unknown as Record<string, DecisionDetail>;
 const NOW = Date.parse("2026-12-02T12:00:00Z");
-const PANELS = ["timeline-panel", "evidence-panel", "people-panel", "supersession-panel"] as const;
+const PANELS = ["timeline-panel", "evidence-panel", "people-panel", "provenance-panel"] as const;
 
 const fixtureSource: DetailSource = async (id) => structuredClone(details[id]);
 
@@ -50,7 +50,7 @@ async function expectPanelsShow(decisionId: string, version: number) {
   expect(timeline.getAllByRole("button")).toHaveLength(detail.versions.length);
   expect(timeline.getByRole("button", { current: true }).getAttribute("aria-label")).toMatch(`Version ${version},`);
   // Supersession chain: every version, newest first, the selected one current.
-  const chain = within(panel("supersession-panel"));
+  const chain = within(panel("provenance-panel"));
   const links = chain.getAllByRole("listitem").filter((li) => li.parentElement?.tagName === "OL");
   expect(links.map((li) => li.textContent?.match(/^v(\d+)/)?.[1])).toEqual(
     detail.versions.map((v) => String(v.version)).reverse(),
@@ -101,7 +101,7 @@ describe("synced panels", () => {
     act(() => graphStore.getState().select("D-004"));
     await expectPanelsShow("D-004", 3);
 
-    fireEvent.click(within(panel("supersession-panel")).getByText(/^v1$/).closest("button")!);
+    fireEvent.click(within(panel("provenance-panel")).getByText(/^v1$/).closest("button")!);
     await expectPanelsShow("D-004", 1);
 
     fireEvent.click(within(panel("timeline-panel")).getByRole("button", { name: /Version 2,/ }));
@@ -112,7 +112,7 @@ describe("synced panels", () => {
     const edge = seed.edges.find((e) => e.kind === "supersedes")!;
     render(<App graph={false} />);
     act(() => graphStore.getState().select(edge.to));
-    fireEvent.click(within(panel("supersession-panel")).getByRole("button", { name: new RegExp(edge.from) }));
+    fireEvent.click(within(panel("provenance-panel")).getByRole("button", { name: new RegExp(edge.from) }));
     const current = details[edge.from].decision.current_version;
     await expectPanelsShow(edge.from, current);
   });

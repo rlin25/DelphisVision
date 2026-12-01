@@ -32,9 +32,11 @@ export interface Selection {
   version: number;
 }
 
+/** Live evidence of one version, from `evidence.ready` or `evidence.unavailable`. */
 export interface EvidenceState {
-  /** The decision's current_version when the evidence arrived. */
+  /** The version it is for: payload.version, else the decision's current_version on arrival. */
   version: number;
+  status: "ready" | "unavailable";
   quotes: EvidenceQuote[];
   /** False when Postgres and Hindsight disagree (show a flag). Undefined when not reported. */
   reconciled?: boolean;
@@ -54,7 +56,8 @@ export interface GraphState {
   ghosts: Record<string, Ghost>;
   /** How each ghost seen this session ended (approved, rejected, expired...). */
   resolvedGhosts: Record<string, GhostResolution>;
-  evidence: Record<string, EvidenceState>;
+  /** Live evidence per decision, then per version. */
+  evidence: Record<string, Record<number, EvidenceState>>;
   failedMessages: Record<string, FailedPayload>;
   usage: UsagePayload | null;
   health: Partial<Record<HealthComponent, DegradedPayload["state"]>>;
@@ -404,14 +407,19 @@ function reduce(state: GraphState, e: GraphEvent): GraphState | "stale" | "resyn
         ghosts: { ...state.ghosts, [g.ghost_id]: { ...g, adversary_challenge: e.payload.challenge } },
       };
     }
-    case "evidence.ready": {
+    case "evidence.ready":
+    case "evidence.unavailable": {
       const p = e.payload;
-      const version = state.decisions[p.decision_id]?.current_version ?? 0;
+      const version = p.version ?? state.decisions[p.decision_id]?.current_version ?? 0;
+      const entry: EvidenceState =
+        e.type === "evidence.ready"
+          ? { version, status: "ready", quotes: e.payload.quotes, reconciled: e.payload.reconciled }
+          : { version, status: "unavailable", quotes: [] };
       return {
         ...state,
         evidence: {
           ...state.evidence,
-          [p.decision_id]: { version, quotes: p.quotes, reconciled: p.reconciled },
+          [p.decision_id]: { ...state.evidence[p.decision_id], [version]: entry },
         },
       };
     }

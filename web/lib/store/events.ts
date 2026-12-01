@@ -68,8 +68,16 @@ export interface EvidenceQuote {
 
 export interface EvidencePayload {
   decision_id: string;
+  /** The version the evidence is for. Older servers leave it out: then it is the current one. */
+  version?: number;
   quotes: EvidenceQuote[];
   reconciled?: boolean;
+}
+
+/** The evidence of one version will not arrive (retain or consolidation gave up). */
+export interface EvidenceUnavailablePayload {
+  decision_id: string;
+  version: number;
 }
 
 export interface FailedPayload {
@@ -105,6 +113,7 @@ export interface PayloadByType {
   "ghost.expired": GhostResolvedPayload;
   "adversary.challenge": AdversaryPayload;
   "evidence.ready": EvidencePayload;
+  "evidence.unavailable": EvidenceUnavailablePayload;
   "message.failed": FailedPayload;
   "usage.updated": UsagePayload;
   "system.degraded": DegradedPayload;
@@ -123,6 +132,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   "ghost.expired",
   "adversary.challenge",
   "evidence.ready",
+  "evidence.unavailable",
   "message.failed",
   "usage.updated",
   "system.degraded",
