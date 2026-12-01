@@ -32,6 +32,7 @@ import psycopg
 import redis
 from psycopg.types.json import Jsonb
 
+from dv_api import ghosts
 from dv_api.candidates import CandidateSet, retrieve_candidates
 from dv_api.classifier import ClassifierResult, ModelCallError, ModelClient, classify_and_record
 from dv_api.config import Config
@@ -49,6 +50,9 @@ Status = Literal["processed", "dropped", "failed", "skipped"]
 # Why a message ended ``dropped``; stored in ``messages.error`` so the chat can pick its reply.
 DropReason = Literal["not_decision", "below_floor", "target_not_candidate", "pending_cap"]
 FailReason = Literal["timeout", "memory_layer_down", "model_error"]  # FailedPayload.reason
+
+# contracts/config.yaml review.ghost_ttl_seconds; the worker passes the loaded value.
+DEFAULT_GHOST_TTL_SECONDS = 600
 
 # The chat replies of section 1 steps d and f, for the sim chat and the Slack adapter.
 REPLY_NOT_A_DECISION = "Nothing here looked like a decision."
@@ -83,20 +87,63 @@ def propose_ghost(
     message: ClaimedMessage,
     result: ClassifierResult,
     candidates: CandidateSet,
+    *,
+    ttl_seconds: int = DEFAULT_GHOST_TTL_SECONDS,
 ) -> str | None:
     """Step g: create the ghost and write ``ghost.proposed`` (and ``ghost.competing``).
 
     Runs inside the step c to i transaction, after the label, floor, target and pending-cap
     checks passed, so ``result.label`` is ``new_decision``, ``revision`` or ``cancellation`` and a
     revision's or cancellation's target is one of ``candidates`` and still active. Returns the
-    new ghost ID, or None if no ghost was created.
+    new ghost ID, or None if no ghost was created (the target stopped being active meanwhile).
 
-    DV-040 fills this in (section 2: base version capture, competing groups). Until then no ghost
-    is created and the message still ends ``processed`` with its label and confidence.
-    ``candidates.source`` (``recall`` or ``all_active``) and the candidate IDs are here for
-    DV-078 to store with the ghost.
+    The worker binds ``ttl_seconds`` to ``review.ghost_ttl_seconds``. The ghost also stores how
+    its candidates were found (``candidate_source``, ``candidate_matches``) for DV-078.
     """
-    return None
+    return ghosts.create_ghost(
+        conn,
+        message.sandbox_id,
+        message.message_id,
+        proposal_from(result, message, candidates),
+        ttl_seconds=ttl_seconds,
+        transaction_id=message.transaction_id,
+        origin="system" if message.origin == "system" else "external",
+        candidates=candidates,
+    )
+
+
+def proposal_from(
+    result: ClassifierResult, message: ClaimedMessage, candidates: CandidateSet
+) -> ghosts.Proposal:
+    """The ghost's fields from the classifier answer (section 2 "On creation").
+
+    ``proposed_text`` is the classifier ``statement``. A cancellation may come without one; it
+    then reads ``Withdrawn: <target title>.``. A new decision without a statement (the schema
+    forbids it, so this is only a guard) falls back to the message text.
+    """
+    kind = result.label
+    assert kind != "not_decision", "propose_ghost is never called for not_decision"
+    text = (result.statement or "").strip()
+    if not text and kind == "cancellation":
+        titles = {c.decision_id: c.title for c in candidates.candidates}
+        text = (
+            f"Withdrawn: {titles.get(result.target_decision_id or '', result.target_decision_id)}."
+        )
+    if not text:
+        text = message.text.strip() or kind
+    text = text[: ghosts.MAX_PROPOSED_TEXT]
+    if kind == "new_decision":
+        title = (result.title or "").strip() or text
+        return ghosts.Proposal(
+            kind,
+            text,
+            result.confidence,
+            proposed_title=title[: ghosts.MAX_PROPOSED_TITLE],
+            proposed_team=result.team,
+        )
+    return ghosts.Proposal(
+        kind, text, result.confidence, target_decision_id=result.target_decision_id
+    )
 
 
 @dataclass
@@ -105,7 +152,8 @@ class WorkerDeps:
     memory: MemoryLayer
     client: ModelClient
     redis: redis.Redis | None = None  # None: the outbox sweeper publishes instead
-    propose_ghost: GhostHook = propose_ghost
+    # None: :func:`propose_ghost` with ``review.ghost_ttl_seconds``. Tests replace it.
+    propose_ghost: GhostHook | None = None
     # Called after commit with each new ghost ID when ``adversary.enabled`` (step h).
     enqueue_adversary: Callable[[str], None] | None = None
 
@@ -292,18 +340,24 @@ def _decide(
         _charge(conn, message)
         return make("dropped", drop)
 
-    # f. too many pending ghosts: refused and not counted in the meter
-    pending = conn.execute(
-        "SELECT count(*) FROM ghosts WHERE sandbox_id = %s AND status = 'pending'",
-        (message.sandbox_id,),
-    ).fetchone()
-    if pending is not None and pending[0] >= config.review.max_pending_ghosts_per_sandbox:
+    # f. too many pending ghosts: refused and not counted in the meter. The sandbox lock makes
+    # the count and the insert of step g one step for concurrent workers of this sandbox.
+    ghosts.lock_sandbox(conn, message.sandbox_id)
+    if (
+        ghosts.count_pending(conn, message.sandbox_id)
+        >= config.review.max_pending_ghosts_per_sandbox
+    ):
         release_message_usage(conn, config, message_id=message.message_id)
         _finish(conn, message, result, "dropped", "pending_cap")
         return make("dropped", "pending_cap")
 
     # g. the ghost (DV-040) and its events
-    ghost_id = deps.propose_ghost(conn, message, result, candidates)
+    if deps.propose_ghost is not None:
+        ghost_id = deps.propose_ghost(conn, message, result, candidates)
+    else:
+        ghost_id = propose_ghost(
+            conn, message, result, candidates, ttl_seconds=config.review.ghost_ttl_seconds
+        )
 
     # i. processed, meter charged, usage.updated
     _finish(conn, message, result, "processed", None)
