@@ -12,16 +12,23 @@ Compose runs exactly that as the ``worker`` service. ``--beat`` assumes one work
 with several, run beat once on its own (``celery -A dv_api.worker beat``).
 """
 
+import math
 import os
+from dataclasses import dataclass
 
 from celery import Celery
 
-# The pipeline is bounded by the config's own timeouts: recall (classifier.candidates
-# .recall_timeout_seconds, 2 s) and the model call (llm.timeout_seconds, 8 s, retried
-# llm.retries = 1 times by the SDK), plus one retry of the whole pipeline. These limits are a
-# backstop above that bound; DV-074 owns the full timeout and retry design.
-TASK_SOFT_TIME_LIMIT_SECONDS = 60
-TASK_TIME_LIMIT_SECONDS = 75
+from dv_api.config import Config
+
+# Room above the external calls' own bound for Postgres, the outbox and the ghost (DV-074).
+TIME_LIMIT_SLACK_SECONDS = 10
+# Between the soft limit (the task gives up and dead-letters the message) and the hard kill.
+HARD_LIMIT_GRACE_SECONDS = 15
+
+# Used until the worker has loaded the config (``celeryd_init`` in :mod:`.tasks` replaces them)
+# and by processes that only send tasks. Equal to :func:`task_time_limits` of contracts/config.yaml.
+TASK_SOFT_TIME_LIMIT_SECONDS = 46
+TASK_TIME_LIMIT_SECONDS = 61
 
 # The stale sweep: queued rows older than the grace are re-enqueued every interval.
 SWEEP_TASK_NAME = "dv.sweep_stale_messages"
@@ -34,6 +41,41 @@ EXPIRE_TASK_NAME = "dv.expire_ghosts"
 EXPIRE_INTERVAL_SECONDS = 15.0
 
 QUEUE = "dv"
+
+
+@dataclass(frozen=True)
+class TimeLimits:
+    soft: int  # SoftTimeLimitExceeded: no retry, the message is dead-lettered
+    hard: int  # the worker child is killed; the stale sweep dead-letters the message later
+
+
+def task_time_limits(config: Config) -> TimeLimits:
+    """``dv.process_message``'s Celery limits, derived from the config's external-call timeouts.
+
+    One attempt waits on recall for at most ``classifier.candidates.recall_timeout_seconds`` (a
+    hard deadline; Hindsight's own ``hindsight.timeout_seconds`` and retry run behind it) and on
+    the classifier for ``llm.timeout_seconds`` per try, ``1 + llm.retries`` tries. A failed
+    attempt is retried once (``1 + llm.retries`` attempts in all). The soft limit is that bound
+    plus :data:`TIME_LIMIT_SLACK_SECONDS`; the hard limit follows after
+    :data:`HARD_LIMIT_GRACE_SECONDS`.
+    """
+    tries = 1 + config.llm.retries
+    recall = config.classifier.candidates.recall_timeout_seconds
+    if config.classifier.candidates.mode != "recall":
+        recall = 0.0
+    attempt = recall + config.llm.timeout_seconds * tries
+    soft = math.ceil(attempt * tries + TIME_LIMIT_SLACK_SECONDS)
+    return TimeLimits(soft=soft, hard=soft + HARD_LIMIT_GRACE_SECONDS)
+
+
+def processing_abandoned_after_seconds(limits: TimeLimits) -> float:
+    """When the stale sweep may fail a ``processing`` message: no worker can still hold it."""
+    return QUEUED_GRACE_SECONDS + 2 * limits.hard
+
+
+def apply_time_limits(app: Celery, limits: TimeLimits) -> None:
+    app.conf.task_soft_time_limit = limits.soft
+    app.conf.task_time_limit = limits.hard
 
 
 def make_app(broker_url: str | None = None) -> Celery:
