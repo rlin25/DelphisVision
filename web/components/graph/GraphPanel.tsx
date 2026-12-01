@@ -2,7 +2,15 @@
 
 import { useEffect, useState } from "react";
 import type { GraphSnapshot } from "../../lib/api/client";
-import { useGraphActions, useGraphConnection, useGraphError, useGraphSnapshot, useSelection } from "../../lib/store";
+import {
+  graphStore,
+  useGraphActions,
+  useGraphConnection,
+  useGraphError,
+  useGraphFocus,
+  useGraphSnapshot,
+  useSelection,
+} from "../../lib/store";
 import { DecisionGraph } from "./DecisionGraph";
 import "./graph.css";
 
@@ -17,6 +25,8 @@ function useFixture(): GraphSnapshot | null | undefined {
   const [fixture, setFixture] = useState<GraphSnapshot | null | undefined>(USE_FIXTURE ? undefined : null);
   useEffect(() => {
     if (!USE_FIXTURE) return;
+    // Fixture builds only: lets screenshot scripts replay events (e.g. a Slack approval).
+    (window as unknown as { __dvGraphStore?: typeof graphStore }).__dvGraphStore = graphStore;
     let live = true;
     const wantsGhosts = new URLSearchParams(window.location.search).get("fixture") === "ghosts";
     const load = wantsGhosts ? import("../../fixtures/graph.ghosts.json") : import("../../fixtures/graph.seed.json");
@@ -43,6 +53,7 @@ function ConnectedGraph({ fixture }: { fixture: GraphSnapshot | null }) {
   const snapshot = useGraphSnapshot();
   const error = useGraphError();
   const selection = useSelection();
+  const focus = useGraphFocus();
   const { select } = useGraphActions();
 
   if (!snapshot && error) {
@@ -53,5 +64,5 @@ function ConnectedGraph({ fixture }: { fixture: GraphSnapshot | null }) {
     );
   }
   if (!snapshot) return <div className="dv-graph dv-graph--loading">Loading the graph…</div>;
-  return <DecisionGraph snapshot={snapshot} selection={selection} onSelectVersion={select} />;
+  return <DecisionGraph snapshot={snapshot} selection={selection} onSelectVersion={select} focus={focus} />;
 }

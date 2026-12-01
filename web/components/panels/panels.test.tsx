@@ -122,7 +122,7 @@ describe("synced panels", () => {
     act(() => graphStore.getState().select("D-004"));
     await expectPanelsShow("D-004", 3);
 
-    const base = { sandbox_id: "s-1", origin: "visitor", transaction_id: "t-1", ts: "2026-12-02T11:00:00Z" };
+    const base = { sandbox_id: "s-1", origin: "system", transaction_id: "t-1", ts: "2026-12-02T11:00:00Z" };
     act(() => {
       graphStore.getState().receive({
         ...base,

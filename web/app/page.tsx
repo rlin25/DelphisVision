@@ -1,6 +1,7 @@
 import { ChatPanel } from "../components/chat/ChatPanel";
 import { GraphPanel } from "../components/graph/GraphPanel";
 import { DecisionDrawer } from "../components/panels/DecisionDrawer";
+import { NewVersionBadge } from "../components/panels/NewVersionBadge";
 import { TimelinePanel } from "../components/panels/TimelinePanel";
 import { Workspace } from "../components/panels/Workspace";
 import styles from "./page.module.css";
@@ -43,7 +44,7 @@ export default async function Home() {
         <Workspace
           chat={<ChatPanel />}
           graph={<GraphPanel />}
-          drawer={<DecisionDrawer />}
+          drawer={<DecisionDrawer badge={<NewVersionBadge />} />}
           timeline={<TimelinePanel />}
         />
       </main>

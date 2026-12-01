@@ -1,0 +1,78 @@
+/* "New version available" badge. Neutral, not gold: gold stays with ghosts and the revision
+   moment (DESIGN-BRIEF rule 2). Shape cue: a ring dot that pulses, plus the text. */
+.badge {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--dv-s1) var(--dv-s2);
+  margin-bottom: var(--dv-s4);
+  padding: var(--dv-s2) var(--dv-s3);
+  border: thin solid var(--dv-active);
+  border-radius: var(--dv-radius);
+  background: var(--dv-surface);
+  font-size: var(--dv-text-sm);
+  animation: arrive var(--dv-t-ghost-in) var(--dv-ease) both;
+}
+
+.dot {
+  width: var(--dv-s2);
+  height: var(--dv-s2);
+  border-radius: 50%;
+  border: thin solid var(--dv-active);
+  background: var(--dv-active);
+  animation: pulse var(--dv-t-pulse) ease-in-out infinite;
+}
+
+.text {
+  color: var(--dv-text);
+}
+
+.num {
+  font-feature-settings: var(--dv-num);
+  color: var(--dv-text-2);
+}
+
+.actions {
+  grid-column: 2;
+  display: flex;
+  gap: var(--dv-s2);
+}
+
+.show,
+.dismiss {
+  background: transparent;
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius-sm);
+  color: var(--dv-text);
+  padding: var(--dv-s1) var(--dv-s3);
+  font: 500 var(--dv-text-xs) var(--dv-font-body);
+  cursor: pointer;
+}
+
+.show {
+  border-color: var(--dv-active);
+}
+
+.show:hover,
+.dismiss:hover {
+  border-color: var(--dv-text-2);
+}
+
+.show:focus-visible,
+.dismiss:focus-visible {
+  outline: medium solid var(--dv-text);
+  outline-offset: 0.125rem;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--dv-s2) * -1));
+  }
+}
+
+@keyframes pulse {
+  50% {
+    background: transparent;
+  }
+}
