@@ -5,12 +5,18 @@ import { createApiClient, loadGraph, type GraphSnapshot } from "../../lib/api/cl
 import { DecisionGraph } from "./DecisionGraph";
 import "./graph.css";
 
-/** NEXT_PUBLIC_DV_FIXTURE=1 (at build time) renders the static seed snapshot without the API. */
+/**
+ * NEXT_PUBLIC_DV_FIXTURE=1 (at build time) renders a static snapshot without the API: the seed,
+ * or with `?fixture=ghosts` the seed plus pending ghosts of every kind (tools/graph_fixture.py).
+ */
 export const USE_FIXTURE = process.env.NEXT_PUBLIC_DV_FIXTURE === "1";
 
 async function fetchSnapshot(signal: AbortSignal): Promise<GraphSnapshot> {
   if (USE_FIXTURE) {
-    const fixture = await import("../../fixtures/graph.seed.json");
+    const wantsGhosts = new URLSearchParams(window.location.search).get("fixture") === "ghosts";
+    const fixture = wantsGhosts
+      ? await import("../../fixtures/graph.ghosts.json")
+      : await import("../../fixtures/graph.seed.json");
     return fixture.default as GraphSnapshot;
   }
   return loadGraph(createApiClient(), signal);

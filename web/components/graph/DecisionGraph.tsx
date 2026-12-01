@@ -21,7 +21,7 @@ function toFlow(layout: GraphLayout): { nodes: FlowNode[]; edges: FlowEdge[] } {
     draggable: false,
     focusable: false,
   }));
-  const versions = layout.versions.map((n) => ({
+  const versions = [...layout.versions, ...layout.ghosts].map((n) => ({
     id: n.id,
     type: n.type,
     position: { x: n.x, y: n.y },
@@ -36,6 +36,7 @@ function toFlow(layout: GraphLayout): { nodes: FlowNode[]; edges: FlowEdge[] } {
     source: e.source,
     target: e.target,
     type: e.kind === "chain" ? "straight" : "default",
+    zIndex: e.kind === "ghost" ? 1 : 0,
     className: `dv-edge dv-edge--${e.kind}`,
     focusable: false,
     selectable: false,
