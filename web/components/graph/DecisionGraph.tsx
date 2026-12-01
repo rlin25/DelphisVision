@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ReactFlow, type Edge as FlowEdge, type Node as FlowNode } from "@xyflow/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ReactFlow, type Edge as FlowEdge, type Node as FlowNode, type NodeMouseHandler } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import type { GraphSnapshot } from "../../lib/api/client";
-import { layoutGraph, type GraphLayout } from "./layout";
+import { layoutGraph, versionNodeId, type GraphLayout, type VersionNodeData } from "./layout";
 import { nodeTypes } from "./nodes";
 
 function toFlow(layout: GraphLayout): { nodes: FlowNode[]; edges: FlowEdge[] } {
@@ -43,8 +43,24 @@ function toFlow(layout: GraphLayout): { nodes: FlowNode[]; edges: FlowEdge[] } {
   return { nodes: [...background, ...versions], edges };
 }
 
-/** The decision graph: one node per version, version chains left to right, cross edges. */
-export function DecisionGraph({ snapshot }: { snapshot: GraphSnapshot }) {
+export interface GraphSelection {
+  decisionId: string;
+  version: number;
+}
+
+/**
+ * The decision graph: one node per version, version chains left to right, cross edges.
+ * `selection` marks the selected version node; clicking a version node calls `onSelectVersion`.
+ */
+export function DecisionGraph({
+  snapshot,
+  selection = null,
+  onSelectVersion,
+}: {
+  snapshot: GraphSnapshot;
+  selection?: GraphSelection | null;
+  onSelectVersion?: (decisionId: string, version: number) => void;
+}) {
   const [flow, setFlow] = useState<{ nodes: FlowNode[]; edges: FlowEdge[] } | null>(null);
 
   useEffect(() => {
@@ -55,13 +71,30 @@ export function DecisionGraph({ snapshot }: { snapshot: GraphSnapshot }) {
     };
   }, [snapshot]);
 
+  // Selection is applied on top of the laid-out nodes, so selecting never re-runs ELK.
+  const selectedId = selection ? versionNodeId(selection.decisionId, selection.version) : null;
+  const nodes = useMemo(
+    () => flow?.nodes.map((n) => (n.type === "version" ? { ...n, selected: n.id === selectedId } : n)) ?? [],
+    [flow, selectedId],
+  );
+
+  const onNodeClick = useCallback<NodeMouseHandler>(
+    (_event, node) => {
+      if (node.type !== "version" || !onSelectVersion) return;
+      const data = node.data as VersionNodeData;
+      onSelectVersion(data.decision.decision_id, data.version.version);
+    },
+    [onSelectVersion],
+  );
+
   if (!flow) return <div className="dv-graph dv-graph--loading">Laying out the graph…</div>;
   return (
     <div className="dv-graph" data-testid="decision-graph">
       <ReactFlow
-        nodes={flow.nodes}
+        nodes={nodes}
         edges={flow.edges}
         nodeTypes={nodeTypes}
+        onNodeClick={onNodeClick}
         colorMode="dark"
         fitView
         fitViewOptions={{ padding: 0.04 }}

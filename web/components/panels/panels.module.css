@@ -1,0 +1,326 @@
+/* Drawer and timeline panels. Values only from design/tokens.css (DESIGN-BRIEF implementation
+   rules); gold appears only on the "now" timeline dot. */
+.drawer {
+  padding: var(--dv-s5);
+  font-feature-settings: var(--dv-num);
+}
+
+.empty,
+.muted {
+  margin: 0;
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-sm);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dv-s2);
+}
+
+.tag {
+  display: inline-block;
+  border: thin solid currentColor;
+  border-radius: 999em;
+  padding: 0.125rem var(--dv-s2);
+  font-size: var(--dv-text-xs);
+}
+
+.tag_active {
+  color: var(--dv-active);
+}
+.tag_superseded {
+  color: var(--dv-superseded);
+}
+.tag_withdrawn {
+  color: var(--dv-withdrawn);
+}
+
+.title {
+  margin: var(--dv-s2) 0;
+  font: 600 var(--dv-text-xl) / 1.15 var(--dv-font-display);
+}
+
+.struck {
+  text-decoration: line-through;
+}
+
+.meta {
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-xs);
+}
+
+.num {
+  font-feature-settings: var(--dv-num);
+}
+
+.versionText {
+  margin: var(--dv-s3) 0 0;
+  color: var(--dv-text);
+  font-size: var(--dv-text-sm);
+  line-height: 1.45;
+}
+
+.section {
+  margin-top: var(--dv-s5);
+}
+
+.heading {
+  margin: 0 0 var(--dv-s3);
+  font-size: var(--dv-text-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dv-text-3);
+}
+
+/* Evidence */
+.quotes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--dv-s3);
+}
+
+.quote {
+  quotes: "\201C" "\201D";
+  display: block;
+  margin-bottom: var(--dv-s1);
+  font: italic 400 var(--dv-text-md) / 1.4 var(--dv-font-display);
+  color: var(--dv-text);
+}
+
+.flag {
+  margin: 0 0 var(--dv-s2);
+  color: var(--dv-withdrawn);
+  font-size: var(--dv-text-xs);
+}
+
+.gathering {
+  display: grid;
+  gap: var(--dv-s2);
+}
+
+.skeleton {
+  height: var(--dv-s6);
+  border-radius: var(--dv-radius-sm);
+  background: linear-gradient(90deg, var(--dv-line-soft), var(--dv-line), var(--dv-line-soft));
+  background-size: 200% 100%;
+  animation: shimmer var(--dv-t-pulse) linear infinite;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* People */
+.people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--dv-s2);
+}
+
+.person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--dv-s2);
+  align-items: center;
+}
+
+.personName {
+  font-size: var(--dv-text-sm);
+  font-weight: 500;
+}
+
+.person .meta {
+  grid-column: 1;
+}
+
+.person .tag {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+/* Supersession chain: a vertical list, newest at top. */
+.chain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chainLink {
+  position: relative;
+  padding: 0 0 var(--dv-s4) var(--dv-s5);
+  border-left: thin solid var(--dv-line);
+}
+
+.chainLink:last-child {
+  border-left-color: transparent;
+}
+
+.chainLink::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--dv-s2) / -2 - 0.03rem);
+  top: var(--dv-s1);
+  width: var(--dv-s2);
+  height: var(--dv-s2);
+  border-radius: 50%;
+  background: var(--dv-active);
+}
+
+.chain_superseded::before {
+  background: var(--dv-superseded);
+}
+
+.chain_withdrawn::before {
+  background: transparent;
+  border: thin solid var(--dv-withdrawn);
+}
+
+.chain_superseded .chainText {
+  color: var(--dv-text-2);
+}
+
+.chain_withdrawn .chainText {
+  text-decoration: line-through;
+}
+
+.linkButton,
+.inlineButton {
+  all: unset;
+  cursor: pointer;
+  border-radius: var(--dv-radius-sm);
+}
+
+.linkButton {
+  display: grid;
+  gap: var(--dv-s1);
+  width: 100%;
+}
+
+.linkButton:focus-visible,
+.inlineButton:focus-visible,
+.dot:focus-visible {
+  outline: medium solid var(--dv-text);
+  outline-offset: 0.125rem;
+}
+
+.linkButton[aria-current="true"] .chainHead {
+  color: var(--dv-text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.chainHead {
+  font-size: var(--dv-text-sm);
+  font-weight: 600;
+  color: var(--dv-text-2);
+}
+
+.chainText {
+  font-size: var(--dv-text-sm);
+  color: var(--dv-text);
+}
+
+.related {
+  list-style: none;
+  margin: var(--dv-s2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--dv-s1);
+  font-size: var(--dv-text-sm);
+}
+
+.inlineButton {
+  color: var(--dv-text);
+  text-decoration: underline;
+  text-decoration-color: var(--dv-line);
+  text-underline-offset: 0.2em;
+}
+
+/* Timeline strip */
+.timeline {
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--dv-s3) var(--dv-s5);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  font-feature-settings: var(--dv-num);
+}
+
+.timeline .heading {
+  margin: 0;
+}
+
+.axis {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.axis::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--dv-s4);
+  border-top: thin solid var(--dv-line);
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: var(--dv-s1);
+}
+
+.dot {
+  all: unset;
+  box-sizing: border-box;
+  margin-top: calc(var(--dv-s4) - var(--dv-s3) / 2);
+  width: var(--dv-s3);
+  height: var(--dv-s3);
+  border-radius: 50%;
+  background: var(--dv-active);
+  cursor: pointer;
+}
+
+.dot_superseded {
+  background: var(--dv-superseded);
+}
+
+.dot_withdrawn {
+  background: var(--dv-bg);
+  border: thin solid var(--dv-withdrawn);
+}
+
+.dotSelected {
+  outline: medium solid var(--dv-text);
+  outline-offset: 0.125rem;
+}
+
+.dotNow {
+  cursor: default;
+  background: var(--dv-bg);
+  border: thin dashed var(--dv-gold);
+  box-shadow: 0 0 var(--dv-s2) var(--dv-gold-glow);
+}
+
+.tickLabel {
+  font-size: var(--dv-text-xs);
+  color: var(--dv-text-2);
+  white-space: nowrap;
+}
+
+.nowLabel {
+  color: var(--dv-gold);
+}

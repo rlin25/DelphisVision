@@ -1,0 +1,72 @@
+/* Graph-dominant layout (DESIGN-BRIEF "Layout"). Sizes are rem so they scale with the root font:
+   chat 18.75rem (300), drawer 21.25rem (340), timeline 5.75rem (92). Colors only from tokens.css. */
+.workspace {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 18.75rem minmax(0, 1fr) 21.25rem;
+  grid-template-rows: minmax(0, 1fr) 5.75rem;
+  grid-template-areas:
+    "chat graph drawer"
+    "timeline timeline timeline";
+}
+
+.chat {
+  grid-area: chat;
+  min-height: 0;
+  overflow: auto;
+  background: var(--dv-surface);
+  border-right: thin solid var(--dv-line-soft);
+}
+
+.graph {
+  grid-area: graph;
+  min-width: 0;
+  min-height: 0;
+}
+
+.drawer {
+  grid-area: drawer;
+  min-height: 0;
+  overflow: auto;
+  background: var(--dv-surface-2);
+  border-left: thin solid var(--dv-line-soft);
+}
+
+.timeline {
+  grid-area: timeline;
+  min-width: 0;
+  background: var(--dv-surface);
+  border-top: thin solid var(--dv-line-soft);
+}
+
+/* At 1024 the side columns narrow so the graph keeps most of the width. */
+@media (max-width: 75rem) {
+  .workspace {
+    grid-template-columns: 15rem minmax(0, 1fr) 18.75rem;
+  }
+}
+
+.chatSlot {
+  padding: var(--dv-s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--dv-s3);
+}
+
+.slotHeading {
+  font-size: var(--dv-text-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dv-text-3);
+}
+
+.slotNote {
+  margin: 0;
+  padding: var(--dv-s3);
+  border: thin dashed var(--dv-line);
+  border-radius: var(--dv-radius);
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-sm);
+}
