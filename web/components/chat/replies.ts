@@ -188,11 +188,5 @@ export function spokenCountdown(ms: number): string {
   return parts.join(" ");
 }
 
-/** The ghost's "why this one" line (DESIGN-BRIEF "Hindsight stays visible"), or null. */
-export function matchLine(ghost: Ghost, versionsOfTarget: number): string | null {
-  if (ghost.candidate_source === "recall" && ghost.target_decision_id) {
-    return `Hindsight matched ${ghost.target_decision_id}${versionsOfTarget ? ` · ${versionsOfTarget} version${versionsOfTarget === 1 ? "" : "s"}` : ""}`;
-  }
-  if (ghost.candidate_source === "all_active") return "Matched from all active decisions";
-  return null;
-}
+/** The ghost's "why this one" line, shared with the graph node (components/hindsight). */
+export { matchLine } from "../hindsight/text";

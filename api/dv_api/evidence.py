@@ -14,10 +14,11 @@ Hindsight.
 * :func:`watch_evidence` is one non-blocking check: ``evidence_for`` is polled every
   ``hindsight.consolidation.poll_interval_seconds`` (each poll its own task, so no worker sleeps)
   until it reports ``ready``, until ``give_up_seconds`` after the retain, or until it raises
-  ``MemoryLayerError`` twice. ``ready`` stores quotes and history, computes ``reconciled`` and
-  emits ``evidence.ready {decision_id, version, quotes, reconciled}`` in the same transaction;
-  anything else ends ``unavailable`` with ``evidence.unavailable {decision_id, version}`` in the
-  same transaction and no retry loop.
+  ``MemoryLayerError`` twice. ``ready`` stores quotes, history and the observation's current
+  text (Hindsight's current belief, DV-078), computes ``reconciled`` and emits
+  ``evidence.ready {decision_id, version, quotes, reconciled}`` in the same transaction; anything
+  else ends ``unavailable`` with ``evidence.unavailable {decision_id, version}`` in the same
+  transaction and no retry loop.
 * :func:`resume_evidence` is the startup and periodic recovery: it re-queues the retain for
   ``gathering`` rows that were never retained (lost enqueue, crash after commit) and a final watch
   for retained rows whose watch died past its deadline.
@@ -294,10 +295,16 @@ def _finish_ready(
     with conn.transaction():
         done = conn.execute(
             "UPDATE decision_evidence SET status = 'ready', quotes = %s, history = %s,"
-            " reconciled = %s, updated_at = now()"
+            " observation = %s, reconciled = %s, updated_at = now()"
             " WHERE sandbox_id = %s AND decision_id = %s AND version = %s"
             " AND status = 'gathering' RETURNING 1",
-            (Jsonb(quotes), Jsonb(_history_json(evidence)), reconciled, *args),
+            (
+                Jsonb(quotes),
+                Jsonb(_history_json(evidence)),
+                evidence.current_text or None,
+                reconciled,
+                *args,
+            ),
         ).fetchone()
         if done is None:
             return WatchOutcome("skipped")

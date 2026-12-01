@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { HindsightBelief } from "../hindsight/HindsightBelief";
 import { useDecisionDetail } from "../../lib/detail";
 import { useDecisionVersions, useSelectedDecision, useSelectedVersion } from "../../lib/store";
 import { EvidencePanel } from "./EvidencePanel";
@@ -71,6 +72,7 @@ export function DecisionDrawer({ badge }: { badge?: ReactNode }) {
       <EvidencePanel detail={detail} />
       <PeoplePanel detail={detail} />
       <ProvenancePanel detail={detail} />
+      <HindsightBelief />
     </div>
   );
 }

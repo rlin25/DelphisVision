@@ -391,6 +391,8 @@ function reduce(state: GraphState, e: GraphEvent): GraphState | "stale" | "resyn
         proposed_team: p.proposed_team ?? null,
         confidence: p.confidence,
         competing_with: p.competing_with ?? [],
+        candidate_source: p.candidate_source !== undefined ? p.candidate_source : (prev?.candidate_source ?? null),
+        candidate_matches: p.candidate_matches !== undefined ? p.candidate_matches : (prev?.candidate_matches ?? null),
         status: "pending",
         expires_at: p.expires_at,
       };

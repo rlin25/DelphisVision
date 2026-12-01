@@ -204,6 +204,7 @@ CREATE TABLE decision_evidence (
     status              evidence_status_t NOT NULL DEFAULT 'gathering',
     quotes              jsonb NOT NULL DEFAULT '[]',          -- [{"text": "...", "source_message_id": "..."}]
     history             jsonb NOT NULL DEFAULT '[]',          -- earlier belief states, oldest first
+    observation         text,                                 -- Hindsight's current belief (consolidated observation text) when ready
     hindsight_memory_id text,
     operation_id        text,
     reconciled          boolean,

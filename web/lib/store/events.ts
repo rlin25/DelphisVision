@@ -42,6 +42,9 @@ export interface GhostPayload {
   confidence: number;
   competing_with?: string[];
   expires_at: string;
+  /** How the target was found (DV-078): "recall" means Hindsight matched it. */
+  candidate_source?: "recall" | "all_active" | null;
+  candidate_matches?: { decision_id: string; rank: number; current_version?: number }[] | null;
 }
 
 export type GhostResolution =
