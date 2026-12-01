@@ -17,12 +17,14 @@ from dv_api.memory import memory_from_config
 from dv_api.outbox import redis_client
 from dv_api.outbox import sweep as publish_outbox
 from dv_api.slack_prompts import SYNC_TASK_NAME, client_from_config, sync_owner_sandbox, sync_prompt
+from dv_api.synthetic import alerter_from_env, check_and_record
 
 from .app import (
     EXPIRE_TASK_NAME,
     QUEUED_GRACE_SECONDS,
     SLACK_PROMPT_SWEEP_TASK_NAME,
     SWEEP_TASK_NAME,
+    SYNTHETIC_TASK_NAME,
     apply_time_limits,
     celery_app,
     processing_abandoned_after_seconds,
@@ -139,3 +141,15 @@ def expire_ghosts_task() -> int:
             except Exception:
                 log.exception("expire_ghosts: publish failed; the outbox sweeper retries")
     return expired
+
+
+@celery_app.task(name=SYNTHETIC_TASK_NAME)
+def synthetic_check_task() -> str:
+    """``dv.synthetic_check``: one synthetic message in the hidden sandbox (DV-076)."""
+    deps = worker_deps()
+    r = deps.redis if deps.redis is not None else redis_client()
+    with connect(autocommit=True) as conn:
+        state = check_and_record(conn, deps, r, alerter_from_env())
+    if state is None:
+        return "skipped"
+    return "pass" if state.ok else "fail"

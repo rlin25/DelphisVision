@@ -19,6 +19,7 @@ import {
   type ReviewResult,
   type SessionInfo,
 } from "../../lib/api/client";
+import { noteCapacityRefusal, setUsage } from "../health";
 import { graphStore, selectPendingGhosts, type FailedPayload, type GraphStore, type GraphStoreState } from "../../lib/store";
 import {
   COULD_NOT_PROCESS,
@@ -201,6 +202,7 @@ export function useChat({
         (info) => {
           if (ctrl.signal.aborted) return;
           setPrompts(info.suggested_prompts);
+          setUsage(info.usage);
           if (info.demo_state === "resting") say(refusalReply(new ApiError(503, null)));
         },
         () => undefined,
@@ -293,6 +295,8 @@ export function useChat({
       return true;
     } catch (err) {
       patch(entryId, (e) => ({ ...e, state: "refused" }) as ChatEntry);
+      // A 429 at_capacity also switches the meter and the message box to the capacity state.
+      noteCapacityRefusal(err);
       say(refusalReply(err));
       return false;
     } finally {
@@ -328,6 +332,7 @@ export function useChat({
         return;
       }
       setRetry("idle");
+      noteCapacityRefusal(err);
       say(refusalReply(err));
     }
   }, [api, say, schedule, store]);

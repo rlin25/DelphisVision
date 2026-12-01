@@ -163,8 +163,59 @@
   transition: inline-size var(--dv-t-approve) var(--dv-ease);
 }
 
-/* near the cap: striped fill as the shape cue; at capacity: the withdrawn color, full */
-.meter[data-state="near_cap"] .fill {
+/* near the cap: striped fill as the shape cue (rule below, shared with the header chip);
+   at capacity: the withdrawn color, full */
+.meter[data-state="at_capacity"] .fill {
+  background: var(--dv-withdrawn);
+}
+
+/* ---- header meter (DV-077): a compact chip for the header's usage-meter slot */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dv-s2);
+  padding: var(--dv-s1) var(--dv-s3);
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius-sm);
+  background: var(--dv-surface);
+  color: var(--dv-text-2);
+  font: 500 var(--dv-text-xs) var(--dv-font-body);
+  white-space: nowrap;
+}
+
+.chipLabel {
+  color: var(--dv-text-2);
+}
+
+.chipTrack {
+  display: inline-block;
+  inline-size: calc(var(--dv-s6) * 2);
+}
+
+.chip .num {
+  color: var(--dv-text);
+}
+
+.chipState {
+  color: var(--dv-text);
+}
+
+.chip[data-state="near_cap"] {
+  border-style: dashed;
+  border-color: var(--dv-text-3);
+}
+
+.chip[data-state="at_capacity"] {
+  border-color: var(--dv-withdrawn);
+}
+
+.chip[data-state="at_capacity"] .chipState {
+  color: var(--dv-withdrawn);
+}
+
+.meter[data-state="near_cap"] .fill,
+.chip[data-state="near_cap"] .fill {
   background: repeating-linear-gradient(
     -45deg,
     var(--dv-active) 0 var(--dv-s1),
@@ -172,7 +223,7 @@
   );
 }
 
-.meter[data-state="at_capacity"] .fill {
+.chip[data-state="at_capacity"] .fill {
   background: var(--dv-withdrawn);
 }
 
@@ -232,4 +283,25 @@ button.badge {
 .toggle:hover {
   border-color: var(--dv-text-2);
   color: var(--dv-text);
+}
+
+/* The page-wide "demo is resting" banner (DV-076): neutral surface, withdrawn-state border and the
+   hollow diamond shape cue for "down" (rule 4). */
+.resting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dv-s2);
+  padding: var(--dv-s2) var(--dv-s4);
+  border-bottom: thin solid var(--dv-withdrawn);
+  background: var(--dv-surface);
+  color: var(--dv-text);
+  font: 400 var(--dv-text-sm) var(--dv-font-body);
+}
+
+.restingMark {
+  inline-size: var(--dv-s2);
+  block-size: var(--dv-s2);
+  border: thin solid var(--dv-withdrawn);
+  transform: rotate(45deg);
 }

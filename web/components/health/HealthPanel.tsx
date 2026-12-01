@@ -1,17 +1,10 @@
 "use client";
 
-import type { Usage } from "../../lib/api/client";
-import { useHealth, useUsage, type UsagePayload } from "../../lib/store";
-import {
-  asUsage,
-  COMPONENT_LABEL,
-  formatLatency,
-  formatUsd,
-  LEVEL_LABEL,
-  USAGE_LABEL,
-  usageFraction,
-} from "./format";
+import { useHealth } from "../../lib/store";
+import { COMPONENT_LABEL, formatAgo, formatLatency, LEVEL_LABEL } from "./format";
 import { mergedLevel, useHealthPolling, useHealthState, type Level, type LiveComponent } from "./healthStore";
+import { UsageMeter } from "./UsageMeter";
+import { useVisitorUsage } from "./usage";
 import styles from "./health.module.css";
 
 /** A state with its shape cue (DESIGN-BRIEF rule 4): solid dot ok, half dot slow, hollow cross down. */
@@ -33,57 +26,17 @@ function Row({ label, children, testId }: { label: string; children: React.React
   );
 }
 
-export function UsageMeter({ usage }: { usage: Usage | null }) {
-  if (!usage) {
-    return (
-      <div className={styles.meter} data-testid="health-usage">
-        <span className={styles.muted}>Usage appears after your first message.</span>
-      </div>
-    );
-  }
-  const fraction = usageFraction(usage);
-  return (
-    <div className={styles.meter} data-testid="health-usage" data-state={usage.state}>
-      <div className={styles.meterHead}>
-        <span>Your usage</span>
-        <span className={styles.num}>
-          {formatUsd(usage.used_usd)} of {formatUsd(usage.limit_usd)}
-        </span>
-      </div>
-      <div
-        className={styles.track}
-        role="meter"
-        aria-label="Session usage"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(fraction * 100)}
-        aria-valuetext={`${Math.round(fraction * 100)}%, ${USAGE_LABEL[usage.state]}`}
-      >
-        <span className={styles.fill} style={{ inlineSize: `${fraction * 100}%` }} />
-      </div>
-      <div className={styles.meterFoot}>
-        <span>{USAGE_LABEL[usage.state]}</span>
-        {usage.messages_remaining_estimate !== undefined && (
-          <span className={styles.num}>about {usage.messages_remaining_estimate} messages left</span>
-        )}
-      </div>
-      {usage.global_state === "at_capacity" && (
-        <p className={styles.note}>The demo has reached today&apos;s budget for everyone.</p>
-      )}
-    </div>
-  );
-}
-
 /**
  * The in-app health panel (DV-075): queue depth, p95 latency, memory layer and model provider
- * states, Hindsight calls and recall latency, and the visitor's usage meter. Polls GET /health
+ * states, Hindsight calls and recall latency, the last synthetic check (DV-076), and the visitor's
+ * usage meter. Polls GET /health
  * every 15 s while mounted; `system.degraded` events win when they are newer than the poll.
  */
 export function HealthPanel() {
   useHealthPolling();
   const health = useHealthState((s) => s);
   const live = useHealth() as Partial<Record<LiveComponent, Level>>;
-  const usage = asUsage(useUsage() as Usage | UsagePayload | null) ?? health.usage;
+  const meter = useVisitorUsage();
   const report = health.report;
   const queue = mergedLevel("queue", health, live);
 
@@ -120,13 +73,25 @@ export function HealthPanel() {
             {report?.recall_p95_ms !== undefined && ` · recall p95 ${formatLatency(report.recall_p95_ms)}`}
           </span>
         </Row>
+        <Row label="Synthetic check" testId="health-synthetic">
+          {report?.last_synthetic_ok !== undefined ? (
+            <>
+              <LevelMark level={report.last_synthetic_ok ? "ok" : "down"} />
+              {report.last_synthetic_check && (
+                <span className={styles.num}> · {formatAgo(report.last_synthetic_check, health.polledAt)}</span>
+              )}
+            </>
+          ) : (
+            <span className={styles.muted}>not run yet</span>
+          )}
+        </Row>
         {report?.reconciliation_flags !== undefined && report.reconciliation_flags > 0 && (
           <Row label="Evidence flags" testId="health-flags">
             <span className={styles.num}>{report.reconciliation_flags}</span>
           </Row>
         )}
       </dl>
-      <UsageMeter usage={usage} />
+      <UsageMeter meter={meter} />
     </section>
   );
 }

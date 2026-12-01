@@ -22,7 +22,7 @@ describe("AppHeader", () => {
     expect(slot("header-status")?.textContent).toContain("▲ unreachable");
     expect(slot("usage-meter")?.textContent).toBe("meter");
     expect(slot("health-panel")?.textContent).toBe("health");
-    // Until DV-069 the replay slot holds a disabled stand-in.
+    // With no replay control passed in, the slot holds a disabled stand-in.
     expect(screen.getByRole("button", { name: /Replay/ })).toHaveProperty("disabled", true);
   });
 

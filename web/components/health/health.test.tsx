@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import seedJson from "../../fixtures/graph.seed.json";
 import { ApiError, type GraphSnapshot, type Health, type Usage } from "../../lib/api/client";
 import { graphStore, type GraphEvent } from "../../lib/store";
-import { configureHealth, DegradedBadge, HealthPanel, HealthToggle, resetHealth } from ".";
+import { configureHealth, DegradedBadge, HealthPanel, HealthToggle, resetHealth, RestingBanner } from ".";
 
 const seed = seedJson as GraphSnapshot;
 let counter = 0;
@@ -167,5 +167,30 @@ describe("HealthToggle", () => {
     expect(screen.getByTestId("health-panel")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Hide system health" }));
     expect(screen.queryByTestId("health-panel")).toBeNull();
+  });
+});
+
+describe("Synthetic check and resting state (DV-076, drill C8)", () => {
+  it("shows the last synthetic check in the panel", async () => {
+    mockApi({ ...HEALTHY, last_synthetic_ok: false, last_synthetic_check: new Date().toISOString() });
+    render(<HealthPanel />);
+    await waitFor(() => expect(levelOf("health-synthetic")).toBe("down"));
+    expect(row("health-synthetic").textContent).toContain("just now");
+  });
+
+  it("says not run yet before the first check", async () => {
+    mockApi(HEALTHY);
+    render(<HealthPanel />);
+    await waitFor(() => expect(row("health-queue").textContent).toContain("3"));
+    expect(value("health-synthetic")).toBe("not run yet");
+  });
+
+  it("switches the page to 'demo is resting' and back after a pass, on its own", async () => {
+    let state: Health = { ...HEALTHY, last_synthetic_ok: false, demo_state: "resting" };
+    mockApi(() => state);
+    render(<RestingBanner />);
+    await waitFor(() => expect(screen.getByTestId("resting-banner").textContent).toContain("The demo is resting."));
+    state = { ...HEALTHY, last_synthetic_ok: true };
+    await waitFor(() => expect(screen.queryByTestId("resting-banner")).toBeNull());
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { GraphSnapshot } from "../../lib/api/client";
 import {
   graphStore,
@@ -11,7 +11,9 @@ import {
   useGraphSnapshot,
   useSelection,
 } from "../../lib/store";
-import { DecisionGraph } from "./DecisionGraph";
+import { useRevisionSequence, useSequenceRun } from "../../lib/revision";
+import "../revision/revision.css";
+import { DecisionGraph, type GraphSequence } from "./DecisionGraph";
 import "./graph.css";
 
 /**
@@ -55,6 +57,12 @@ function ConnectedGraph({ fixture }: { fixture: GraphSnapshot | null }) {
   const selection = useSelection();
   const focus = useGraphFocus();
   const { select } = useGraphActions();
+  useRevisionSequence();
+  const run = useSequenceRun();
+  const sequence = useMemo<GraphSequence | null>(
+    () => (run ? { ...run.target, phase: run.phase } : null),
+    [run],
+  );
 
   if (!snapshot && error) {
     return (
@@ -64,5 +72,5 @@ function ConnectedGraph({ fixture }: { fixture: GraphSnapshot | null }) {
     );
   }
   if (!snapshot) return <div className="dv-graph dv-graph--loading">Loading the graph…</div>;
-  return <DecisionGraph snapshot={snapshot} selection={selection} onSelectVersion={select} focus={focus} />;
+  return <DecisionGraph snapshot={snapshot} selection={selection} onSelectVersion={select} focus={focus} sequence={sequence} />;
 }

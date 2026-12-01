@@ -1,0 +1,110 @@
+/* The revision sequence (DV-069, design/DESIGN-BRIEF.md "Motion"). Phase classes come from
+   lib/revision; every duration is a token, so prefers-reduced-motion (tokens at 0ms) is instant,
+   and under reduced motion no phase class is ever set anyway. */
+
+/* Step 1: the new version shows as a ghost (dashed gold, translucent) and fades in. */
+.dv-graph .react-flow__node.dv-seq--ghost .dv-node {
+  background: var(--dv-gold-soft);
+  border: var(--dv-stroke) dashed var(--dv-gold);
+  box-shadow: 0 0 var(--dv-s3) var(--dv-gold-glow);
+  animation: dv-seq-ghost-in var(--dv-t-ghost-in) var(--dv-ease) both;
+}
+.dv-graph .react-flow__node.dv-seq--ghost .dv-node__ver {
+  color: var(--dv-gold);
+}
+.dv-graph .react-flow__node.dv-seq--ghost .dv-conf > i {
+  background: var(--dv-gold);
+}
+/* ...while the version it revises still reads as the active one. */
+.dv-graph .react-flow__node.dv-seq-prev .dv-node {
+  border: var(--dv-stroke) solid var(--dv-active);
+}
+.dv-graph .react-flow__node.dv-seq-prev .dv-node__title,
+.dv-graph .react-flow__node.dv-seq-prev .dv-node__meta {
+  opacity: 1;
+}
+
+/* Step 2: the ghost solidifies; gold fades to the active color. */
+.dv-graph .react-flow__node.dv-seq--approve .dv-node {
+  animation: dv-seq-solidify var(--dv-t-approve) var(--dv-ease) both;
+}
+
+/* Step 3: the new version settles in and the chain edge re-routes. */
+.dv-graph .react-flow__node.dv-seq--settle .dv-node {
+  animation: dv-seq-settle var(--dv-t-split) var(--dv-ease) both;
+}
+.dv-graph .dv-seq-edge--ghost .react-flow__edge-path,
+.dv-graph .dv-seq-edge--approve .react-flow__edge-path {
+  stroke: var(--dv-gold);
+  stroke-opacity: 1;
+  stroke-dasharray: 5 5;
+}
+.dv-graph .dv-seq-edge--ghost .react-flow__edge-path {
+  animation: dv-seq-ghost-in var(--dv-t-ghost-in) var(--dv-ease) both;
+}
+.dv-graph .dv-seq-edge--settle .react-flow__edge-path {
+  stroke-dasharray: 1000;
+  animation: dv-seq-reroute var(--dv-t-reroute) var(--dv-ease) both;
+}
+
+/* Step 4: drawer, timeline and chat flash a gold inset. */
+[data-revision-flash] {
+  animation: dv-seq-flash var(--dv-t-panel-flash) ease both;
+}
+
+@keyframes dv-seq-ghost-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dv-seq-solidify {
+  from {
+    background: var(--dv-gold-soft);
+    border-color: var(--dv-gold);
+    border-style: dashed;
+    box-shadow: 0 0 var(--dv-s3) var(--dv-gold-glow);
+  }
+}
+
+@keyframes dv-seq-settle {
+  from {
+    transform: translateY(var(--dv-s2));
+    opacity: 0.6;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes dv-seq-reroute {
+  from {
+    stroke-dashoffset: 1000;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes dv-seq-flash {
+  from {
+    box-shadow:
+      inset 0 0 0 calc(var(--dv-s1) / 4) var(--dv-gold),
+      0 0 var(--dv-s5) var(--dv-gold-glow);
+  }
+  to {
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-graph .react-flow__node[class*="dv-seq"] .dv-node,
+  .dv-graph [class*="dv-seq-edge"] .react-flow__edge-path,
+  [data-revision-flash] {
+    animation: none;
+  }
+}

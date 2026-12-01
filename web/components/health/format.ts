@@ -45,3 +45,13 @@ export function usageFraction(usage: Usage): number {
 export function degradedSentence(component: LiveComponent, level: Exclude<Level, "ok">): string {
   return `${COMPONENT_LABEL[component]} is ${level}`;
 }
+
+/** "just now", "4 min ago", "2 h ago": how long before `now` (ms epoch) `iso` was. */
+export function formatAgo(iso: string, now: number | null = null): string {
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return "unknown";
+  const minutes = Math.floor(Math.max(0, (now ?? Date.now()) - then) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.floor(minutes / 60)} h ago`;
+}
