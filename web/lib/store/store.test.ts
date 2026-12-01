@@ -216,11 +216,21 @@ describe("selection", () => {
     expect(store.getState().newVersionAvailable).toBeNull();
   });
 
-  it("does not raise the badge for a decision that is not selected", () => {
+  it("raises the badge when another decision is selected, and the selection stays put (Script B step 4)", () => {
     const store = ready(10);
     store.getState().select("D-005");
     store.getState().receive(revised(11, 4));
+    expect(store.getState().selection).toEqual({ decisionId: "D-005", version: 1 });
+    expect(store.getState().newVersionAvailable).toEqual({ decisionId: "D-004", version: 4 });
+    expect(store.getState().focus).toBeNull();
+  });
+
+  it("moves the view, without selecting, when nothing is selected", () => {
+    const store = ready(10);
+    store.getState().receive(revised(11, 4));
+    expect(store.getState().selection).toBeNull();
     expect(store.getState().newVersionAvailable).toBeNull();
+    expect(store.getState().focus).toEqual({ decisionId: "D-004", version: 4, seq: 1 });
   });
 });
 

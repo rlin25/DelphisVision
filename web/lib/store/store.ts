@@ -10,6 +10,7 @@ import {
   initialGraphState,
   loadSnapshot,
   select,
+  showNewVersion,
   type ApplyOutcome,
   type GraphState,
 } from "./reducer";
@@ -29,7 +30,7 @@ export interface GraphActions {
   setConnection: (connection: ConnectionState) => void;
   /** Selects a decision at `version` (default: its current version). null clears the selection. */
   select: (decisionId: string | null, version?: number) => void;
-  /** Moves the selection to the version the "new version available" badge points at. */
+  /** Moves the selection (and the view) to the version the "new version available" badge offers. */
   showNewVersion: () => void;
   /** Hides the badge without moving the selection. */
   dismissNewVersion: () => void;
@@ -60,10 +61,7 @@ export function createGraphStore(): GraphStore {
       setError: (message) => set({ status: "error", error: message }),
       setConnection: (connection) => set({ connection }),
       select: (decisionId, version) => set(select(data(), decisionId, version)),
-      showNewVersion: () => {
-        const nva = get().newVersionAvailable;
-        if (nva) set(select(data(), nva.decisionId, nva.version));
-      },
+      showNewVersion: () => set(showNewVersion(data())),
       dismissNewVersion: () => set({ newVersionAvailable: null }),
       reset: () => set({ ...initialGraphState(), connection: "idle" }),
     };
