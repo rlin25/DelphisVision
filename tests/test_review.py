@@ -2,6 +2,7 @@
 sandbox scoping and the after-commit steps (publish, ``dv.retain_version``)."""
 
 import os
+import threading
 from collections.abc import Iterator
 from uuid import UUID, uuid4
 
@@ -130,3 +131,34 @@ def test_after_commit_publishes_and_enqueues_the_retain(
     approve()  # duplicate: no second retain
     assert retained == [(sandbox, "D-026", 1)]
     r.delete(outbox.stream_key(sandbox))
+
+
+def test_two_simultaneous_approvals_of_one_ghost_do_not_deadlock(
+    conn: psycopg.Connection, sandbox: UUID, db_url: str
+) -> None:
+    """Both review_actions inserts hold KEY SHARE on the ghost; the ghost lock must not conflict
+    with it (FOR NO KEY UPDATE), or the two would deadlock."""
+    ghost, _ = golden_ghost(conn, sandbox, "G01")
+    results: list[ReviewOutcome] = []
+    errors: list[BaseException] = []
+    start = threading.Barrier(2)
+
+    def client() -> None:
+        try:
+            with psycopg.connect(db_url) as c:
+                start.wait(10)
+                results.append(
+                    approve_ghost(c, sandbox, ghost, transaction_id=uuid4(), actor_id="v")
+                )
+        except BaseException as exc:
+            errors.append(exc)
+
+    for _ in range(5):  # repeat: the interleaving varies
+        threads = [threading.Thread(target=client) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        assert not errors, errors
+        assert all(r.result in ("applied", "conflict") for r in results)
+    assert sorted(r.result for r in results).count("applied") == 1

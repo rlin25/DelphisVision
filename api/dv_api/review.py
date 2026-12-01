@@ -11,7 +11,10 @@ interactivity handler (DV-050) both call it.
 
 Locks, always in this order: the ghost row, then the target decision row (revision and
 cancellation only), then the sandbox row (``decision_seq`` for a new decision, and
-``next_event_seq`` through :func:`dv_api.outbox.write_event`). Competing losers are locked with
+``next_event_seq`` through :func:`dv_api.outbox.write_event`). Ghost rows are locked
+``FOR NO KEY UPDATE``: the ``review_actions`` insert takes ``FOR KEY SHARE`` on the ghost through
+its foreign key, and ``FOR UPDATE`` would conflict with another review's key-share lock, so two
+simultaneous reviews of one ghost would deadlock. Competing losers are locked with
 ``SKIP LOCKED``: a competitor that is itself mid-approve holds its own row and is waiting on the
 decision row we hold, so waiting for it would deadlock. It is left alone and, once we commit, its
 own version check fails and it resolves itself as ``lost_to_competing`` (scenario S04).
@@ -152,9 +155,11 @@ def stored_result(
 ) -> ReviewOutcome | None:
     """The first result recorded for ``transaction_id``, rebuilt as an outcome."""
     row = conn.execute(
-        "SELECT a.ghost_id, a.result, v.decision_id, v.version FROM review_actions a"
+        "SELECT a.ghost_id,"
+        " CASE WHEN a.action = 'reject' AND a.result = 'applied' THEN 'rejected' ELSE a.result END,"
+        " v.decision_id, v.version FROM review_actions a"
         " LEFT JOIN decision_versions v ON v.sandbox_id = a.sandbox_id AND v.ghost_id = a.ghost_id"
-        "  AND a.result = 'applied'"
+        "  AND a.action = 'approve' AND a.result = 'applied'"
         " WHERE a.sandbox_id = %s AND a.transaction_id = %s",
         (sandbox_id, transaction_id),
     ).fetchone()
@@ -181,7 +186,7 @@ def lock_ghost(conn: psycopg.Connection, sandbox_id: UUID, ghost_id: str) -> dic
             " g.expires_at, g.status::text, g.expires_at <= now() AS past_expiry,"
             " m.author_id, m.text AS message_text"
             " FROM ghosts g JOIN messages m ON m.message_id = g.message_id"
-            " WHERE g.sandbox_id = %s AND g.ghost_id = %s FOR UPDATE OF g",
+            " WHERE g.sandbox_id = %s AND g.ghost_id = %s FOR NO KEY UPDATE OF g",
             (sandbox_id, ghost_id),
         ).fetchone()
     if row is None:  # checked in claim_action; ghosts are never deleted while their sandbox lives
@@ -507,7 +512,7 @@ def _resolve_losers(conn: psycopg.Connection, sandbox_id: UUID, ghost: dict[str,
     rows = conn.execute(
         "WITH losers AS (SELECT ghost_id, created_at FROM ghosts"
         "  WHERE sandbox_id = %(sbx)s AND target_decision_id = %(target)s AND status = 'pending'"
-        "  AND ghost_id <> %(gid)s FOR UPDATE SKIP LOCKED)"
+        "  AND ghost_id <> %(gid)s FOR NO KEY UPDATE SKIP LOCKED)"
         " UPDATE ghosts g SET status = 'lost_to_competing', resolved_at = now(),"
         " resolved_by = 'system' FROM losers"
         " WHERE g.ghost_id = losers.ghost_id RETURNING g.ghost_id, losers.created_at",
