@@ -3,7 +3,7 @@ COMPOSE   := docker compose
 DEV_IMAGE := delphisvision-dev:$(shell cat api/pyproject.toml api/Dockerfile | sha256sum | cut -c1-12)
 DEV_RUN   := docker run --rm -v "$(CURDIR)":/repo -w /repo $(DEV_IMAGE)
 
-.PHONY: up down logs ps test lint fmt dev-image loadtest reset-live \
+.PHONY: up down logs ps test lint fmt dev-image loadtest reset-live demo-local demo-record \
         prod-config prod-build prod-up prod-down prod-ps prod-logs prod-migrate prod-seed prod-seed-bank \
         prod-reset-live prod-backup prod-backups prod-restore prod-caddy-validate prod-caddy-reload
 
@@ -126,3 +126,17 @@ prod-caddy-validate:
 ## Apply Caddyfile edits without dropping connections.
 prod-caddy-reload:
 	$(PROD) exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+
+## Local checkpoint demo (DV-052): the real API, an in-process worker and the Next.js app on one loopback
+## port, with a recorded classifier, the in-memory MemoryLayer and a fake Slack Web API. No model is called
+## and no secret is read. Needs a local Postgres (a role that may create databases) and Redis, e.g.:
+##   make demo-local DEMO_DATABASE_URL=postgresql://dvtest@127.0.0.1:5432/dvtest DEMO_REDIS_URL=redis://127.0.0.1:6379/11
+## Then, in a second shell, `make demo-record` saves docs/checkpoint/*.webm. See docs/checkpoint/README.md.
+DEMO_PYTHON       ?= python3
+DEMO_DATABASE_URL ?= $(DATABASE_URL)
+DEMO_REDIS_URL    ?= $(REDIS_URL)
+demo-local:
+	DV_DEMO=1 DATABASE_URL="$(DEMO_DATABASE_URL)" REDIS_URL="$(DEMO_REDIS_URL)" $(DEMO_PYTHON) tools/demo/serve.py
+
+demo-record:
+	node tools/demo/record.mjs docs/checkpoint
