@@ -1,0 +1,11 @@
+{
+  "case": "S13",
+  "message_text": "Actually, let's push the launch back a month",
+  "note": "Scenario S13: the model answers in prose instead of JSON. Hand-written in the recorded-reply format from the golden case; no model was called. Re-record against the live model in DV-081.",
+  "reply": {
+    "text": "Sounds like you want to push the public launch back by a month. I'd treat that as a revision of D-004, the launch date decision, with fairly high confidence.",
+    "tokens_in": 742,
+    "tokens_out": 38,
+    "stop_reason": "end_turn"
+  }
+}

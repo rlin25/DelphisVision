@@ -1,0 +1,12 @@
+{
+  "case": "G04",
+  "message_text": "Let's go back to Stripe for billing",
+  "source": "stand-in",
+  "note": "Stand-in, not a model recording: hand-written as a correct answer to this case (its example_output, which matches its expected_* fields) against the 23 all-active seed candidates. Token counts are estimates (about 3.6 characters per token). DV-081 re-records with python -m dv_api.golden --record.",
+  "reply": {
+    "text": "{\"label\": \"revision\", \"target_decision_id\": \"D-016\", \"confidence\": 0.9, \"statement\": \"Billing moves back from Paddle to Stripe.\", \"title\": null, \"team\": null}",
+    "tokens_in": 1501,
+    "tokens_out": 44,
+    "stop_reason": "end_turn"
+  }
+}

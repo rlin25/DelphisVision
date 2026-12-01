@@ -71,18 +71,18 @@ def stream_key(sandbox_id: UUID | str) -> str:
     return f"sbx:{sandbox_id}:events"
 
 
+def lock_publisher(conn: psycopg.Connection, sandbox_id: UUID | str) -> None:
+    """Hold the sandbox's publisher lock until the caller's transaction ends.
+
+    While it is held no publisher of this sandbox can add to its stream. The sandbox sweep takes it
+    to remove the outbox rows, so no publish can recreate a stream it is about to delete.
+    """
+    conn.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (_LOCK_CLASS, str(sandbox_id)))
+
+
 def stream_id_for(seq: int) -> str:
     """Redis entry ID of the event with this ``seq``. It is also the SSE id and ``event_id``."""
     return f"{seq}-0"
-
-
-def lock_publishing(conn: psycopg.Connection, sandbox_id: UUID | str) -> None:
-    """Hold this sandbox's publish lock until the caller's transaction ends.
-
-    While it is held no publisher adds entries to the sandbox's stream, so a caller can replace the
-    stream (``make reset-live`` deletes it) without an in-flight publish re-adding old entries.
-    """
-    conn.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (_LOCK_CLASS, str(sandbox_id)))
 
 
 def write_event(
@@ -158,7 +158,7 @@ def publish_sandbox(
     sbx = UUID(str(sandbox_id))
     key = stream_key(sbx)
     with conn.transaction():
-        lock_publishing(conn, sbx)
+        lock_publisher(conn, sbx)
         rows = conn.execute(
             "SELECT seq, type, transaction_id, origin::text, caused_by_visitor, payload, ts"
             " FROM event_log WHERE sandbox_id = %s AND published_at IS NULL ORDER BY seq",

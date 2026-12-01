@@ -5,7 +5,7 @@ kind ``slack``, no expiry, seeded like any other), ``ACCEPTANCE.md`` Script B st
 
 The owner sandbox is the ``kind = 'slack'`` sandbox whose ``bank_id`` is
 ``hindsight.bank_prefix + slack.owner_demo_sandbox`` (``dv-slack-live``), the same row the Slack
-adapter looks up. One run:
+adapter looks up (:func:`dv_api.slack.owner_sandbox_id`). One run:
 
 1. Creates the sandbox if it is missing, otherwise takes it out of service (``provisioning``), so
    Slack ingest drops messages instead of feeding a half-reset sandbox.
@@ -40,6 +40,7 @@ from dv_api.config import Config, ConfigError, load_config
 from dv_api.db import connect
 from dv_api.memory import MemoryLayer, memory_from_config
 from dv_api.sandboxes import copy_seed_rows
+from dv_api.slack import owner_bank_id
 
 log = logging.getLogger(__name__)
 
@@ -57,11 +58,6 @@ class ResetResult:
     decisions: int
     resync_seq: int
     published: bool
-
-
-def owner_bank_id(config: Config) -> str:
-    """The owner sandbox's bank, which is also its key in ``sandboxes``."""
-    return f"{config.hindsight.bank_prefix}{config.slack.owner_demo_sandbox}"
 
 
 def reset_live(
@@ -98,7 +94,7 @@ def reset_live(
         # Writers of this sandbox's events lock its row (next_event_seq), and publishers take the
         # publish lock, so nothing is added to the stream between its deletion and our commit.
         conn.execute("SELECT 1 FROM sandboxes WHERE sandbox_id = %s FOR UPDATE", (sandbox_id,))
-        outbox.lock_publishing(conn, sandbox_id)
+        outbox.lock_publisher(conn, sandbox_id)
         for table in _WIPED_TABLES:
             conn.execute(f"DELETE FROM {table} WHERE sandbox_id = %s", (sandbox_id,))
         copy_seed_rows(conn, config.seed.seed_bank_id, sandbox_id, COPY_TIMEOUT_SECONDS)

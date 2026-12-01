@@ -17,7 +17,7 @@ import redis
 from config_values import CONTRACT, ENV
 from drift.contract_tools import event_errors
 
-from dv_api import outbox, reset_live
+from dv_api import outbox, reset_live, slack
 from dv_api.config import Config, load_config
 from dv_api.db.migrate import migrate
 from dv_api.memory import BankConfig, DecisionVersionText, InMemoryMemoryLayer
@@ -178,7 +178,8 @@ def test_first_run_creates_the_owner_sandbox_from_the_seed(
     ).fetchone()
     seed_seq = db.execute("SELECT decision_seq FROM sandboxes WHERE kind = 'seed'").fetchone()
     assert row == ("slack", "ready", None, seed_seq[0])  # type: ignore[index]
-    assert reset_live.owner_bank_id(config) == OWNER_BANK
+    assert slack.owner_bank_id(config) == OWNER_BANK
+    assert slack.owner_sandbox_id(db, config) == result.sandbox_id
     assert _graph(db, OWNER_BANK) == _graph(db, "dv-seed")
     assert set(memory.banks) == {"dv-seed", OWNER_BANK}
     assert set(memory.banks[OWNER_BANK].observations) == {"D-004"}
@@ -269,6 +270,7 @@ def test_without_a_seed_sandbox_it_fails_and_leaves_it_out_of_service(
 
     state = db.execute("SELECT state::text FROM sandboxes WHERE sandbox_id = %s", (sbx,))
     assert state.fetchone() == ("provisioning",)
+    assert slack.owner_sandbox_id(db, config) is None  # Slack ingest drops, not feeds, it
     # The failed copy rolled back: the old rows are still there for the next run to replace.
     assert _count(db, "decisions", sbx) == 25
 
