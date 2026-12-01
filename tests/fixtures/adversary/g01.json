@@ -1,0 +1,11 @@
+{
+  "case": "G01",
+  "message_text": "Actually, let's push the launch back a month",
+  "note": "Hand-written in the recorded-reply format for the adversary call on the G01 revision ghost; no model was called. Re-record against the live model in DV-081.",
+  "reply": {
+    "text": "Moving launch to March 24 leaves the launch announcement in D-008 pointing at the old date; who re-plans it?",
+    "tokens_in": 1180,
+    "tokens_out": 38,
+    "stop_reason": "end_turn"
+  }
+}

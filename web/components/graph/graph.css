@@ -195,6 +195,11 @@
   font-feature-settings: var(--dv-num);
   line-height: 1.4;
 }
+/* adversary challenge (DV-070): a marker on the meta line; the text is in the tooltip and chat */
+.dv-ghost__challenged {
+  color: var(--dv-gold);
+  font-style: italic;
+}
 .dv-ghost--competing .dv-node__title {
   padding-right: var(--dv-s6);
 }
