@@ -44,7 +44,8 @@ MAX_PROPOSED_TITLE = 80
 
 _GHOST_COLS = (
     "ghost_id, kind::text, target_decision_id, message_id, base_version, proposed_text,"
-    " proposed_title, proposed_team::text, confidence, expires_at"
+    " proposed_title, proposed_team::text, confidence, expires_at, candidate_source,"
+    " candidate_matches"
 )
 
 
@@ -217,7 +218,7 @@ def emit_group_shrink(
 def ghost_payload(row: dict[str, Any], competing_with: list[str]) -> dict[str, Any]:
     """The ``GhostPayload`` of ``events.schema.json`` for a ghost row (``_GHOST_COLS``)."""
     expires: datetime = row["expires_at"]
-    return {
+    payload: dict[str, Any] = {
         "ghost_id": row["ghost_id"],
         "kind": row["kind"],
         "target_decision_id": row["target_decision_id"],
@@ -230,3 +231,9 @@ def ghost_payload(row: dict[str, Any], competing_with: list[str]) -> dict[str, A
         "competing_with": competing_with,
         "expires_at": expires.isoformat(),
     }
+    # How the target was found (DV-078): the UI's "Hindsight matched ..." line. Only when the row
+    # carries the columns, so a caller with a narrower row never blanks what the client knows.
+    for key in ("candidate_source", "candidate_matches"):
+        if key in row:
+            payload[key] = row[key]
+    return payload

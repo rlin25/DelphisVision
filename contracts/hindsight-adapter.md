@@ -87,9 +87,9 @@ retain_version → RetainHandle
    ↓ (Celery poll every consolidation.poll_interval_seconds, up to give_up_seconds)
 status=gathering   (consolidated_at null)
    ↓
-status=ready       → fetch history + quotes → upsert decision_evidence → emit evidence.ready
+status=ready       → fetch history + quotes → upsert decision_evidence → emit evidence.ready {decision_id, version, quotes, reconciled}
    or
-status=unavailable (gave up, or MemoryLayerError twice) → UI shows "evidence unavailable", message not lost
+status=unavailable (gave up, or MemoryLayerError twice) → emit evidence.unavailable {decision_id, version} → UI shows "evidence unavailable", message not lost
 ```
 
 ## Reconciliation check

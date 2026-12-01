@@ -1,9 +1,10 @@
 """Forward-only SQL migrations.
 
 Each file in ``migrations/`` is applied once, in filename order, inside its own
-transaction, and recorded in ``schema_migrations``. ``0001_schema.sql`` is a
-byte-for-byte copy of ``contracts/schema.sql`` (a test enforces this). Later
-contract changes land as new numbered files, never as edits to applied ones.
+transaction, and recorded in ``schema_migrations``. ``0001_schema.sql`` is
+``contracts/schema.sql`` as first applied, frozen (a test pins its hash). Later
+contract changes land as new numbered files, never as edits to applied ones; a
+drift test checks that all of them together build ``contracts/schema.sql``.
 
 Run with ``python -m dv_api.db.migrate`` (reads DATABASE_URL).
 """

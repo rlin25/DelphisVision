@@ -320,3 +320,21 @@ describe("ChatPanel, reviews and failures", () => {
     expect(transcript().textContent).not.toContain("not sent");
   });
 });
+
+describe("ChatPanel, Hindsight match line (DV-078)", () => {
+  it("a recall-found ghost's card shows the match line; a fallback ghost's card says so", async () => {
+    await renderChat();
+    emit(
+      "ghost.proposed",
+      ghostPayload({ candidate_source: "recall", candidate_matches: [{ decision_id: "D-004", rank: 1, current_version: 3 }] }),
+    );
+    expect(within(card("Public launch date")).getByText("Hindsight matched D-004 · 3 versions")).toBeTruthy();
+    // ghost.competing without the fields keeps what ghost.proposed said
+    emit("ghost.competing", ghostPayload({ competing_with: ["G-2"] }));
+    expect(within(card("Public launch date")).getByText("Hindsight matched D-004 · 3 versions")).toBeTruthy();
+
+    emit("ghost.proposed", ghostPayload({ ghost_id: "G-3", target_decision_id: "D-008", base_version: 1, candidate_source: "all_active" }));
+    const cards = screen.getAllByRole("article");
+    expect(cards.some((c) => within(c).queryByText("Matched from all active decisions"))).toBe(true);
+  });
+});

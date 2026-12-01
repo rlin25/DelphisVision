@@ -46,6 +46,7 @@ PAYLOADS: dict[str, dict[str, Any]] = {
         "challenge": "Marketing already booked.",
     },
     "evidence.ready": {"decision_id": "D-004", "quotes": []},
+    "evidence.unavailable": {"decision_id": "D-004", "version": 4},
     "message.failed": {"message_id": "4c1f6a2e-0d8b-4a8e-9d55-2f0f2b7c1a10", "reason": "timeout"},
     "usage.updated": {"used": 0.02, "limit": 0.5, "state": "ok"},
     "system.degraded": {"component": "memory_layer", "state": "slow"},
@@ -130,3 +131,10 @@ def test_divergent_envelope_fails(mutate: Callable[[dict[str, Any]], object]) ->
 def test_payload_is_checked_against_its_own_type() -> None:
     assert event_errors(envelope("decision.revised", PAYLOADS["ghost.rejected"]))
     assert event_errors(envelope("adversary.challenge", {"ghost_id": "g", "challenge": "x" * 281}))
+
+
+def test_evidence_ready_version_is_optional_but_checked() -> None:
+    payload = {"decision_id": "D-004", "version": 4, "quotes": [], "reconciled": True}
+    assert event_errors(envelope("evidence.ready", payload)) == []
+    assert event_errors(envelope("evidence.ready", {**payload, "version": 0}))
+    assert event_errors(envelope("evidence.unavailable", {"decision_id": "D-004", "version": 0}))
