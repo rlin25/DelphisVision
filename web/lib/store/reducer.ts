@@ -59,8 +59,18 @@ export interface GraphState {
   usage: UsagePayload | null;
   health: Partial<Record<HealthComponent, DegradedPayload["state"]>>;
   selection: Selection | null;
-  /** Set when a newer version of the selected decision arrived and the view stayed put. */
+  /**
+   * The "new version available" badge: set when a decision got a new version that the visitor's
+   * own approval did not cause while something was selected, so the selection stayed put
+   * (ACCEPTANCE.md Script B step 4). Any decision, not only the selected one.
+   */
   newVersionAvailable: Selection | null;
+  /**
+   * Where the graph view should move: the version the selection jumped to (caused_by_visitor,
+   * or the badge was followed), or a new version that arrived while nothing was selected. `seq`
+   * grows with every request so the same target can be focused twice.
+   */
+  focus: (Selection & { seq: number }) | null;
   sandboxId: string | null;
   /** Highest version_counter applied (or covered by the snapshot). */
   lastVersionCounter: number;
@@ -102,6 +112,7 @@ export function initialGraphState(): GraphState {
     health: {},
     selection: null,
     newVersionAvailable: null,
+    focus: null,
     sandboxId: null,
     lastVersionCounter: 0,
     appliedEventIds: [],
@@ -143,7 +154,10 @@ export function loadSnapshot(state: GraphState, snapshot: GraphSnapshot): GraphS
   const selection = keepSelection(state.selection, decisions, versions);
   const nva = state.newVersionAvailable;
   const newVersionAvailable =
-    selection && nva && nva.decisionId === selection.decisionId && nva.version > selection.version
+    selection &&
+    nva &&
+    (versions[nva.decisionId] ?? []).some((v) => v.version === nva.version) &&
+    !(nva.decisionId === selection.decisionId && nva.version <= selection.version)
       ? nva
       : null;
   return {
@@ -237,18 +251,28 @@ function withoutGhost(state: GraphState, ghostId: string, why: GhostResolution):
   return { ghosts, resolvedGhosts: { ...state.resolvedGhosts, [ghostId]: why } };
 }
 
-/** Selection and badge after `decisionId` reached `version`. */
+function focusOn(state: GraphState, target: Selection): GraphState["focus"] {
+  return { ...target, seq: (state.focus?.seq ?? 0) + 1 };
+}
+
+/**
+ * Selection, badge and view after `decisionId` reached `version` (DECISIONS.md "UI behavior",
+ * ACCEPTANCE.md Script B step 4, events.schema.json caused_by_visitor):
+ * * the visitor's own approval: the selection jumps to the new version and the view follows;
+ * * nothing selected: the view follows to the new version, nothing gets selected;
+ * * anything selected (that decision or another): the selection stays put and the badge offers
+ *   the new version.
+ */
 function follow(
   state: GraphState,
   e: GraphEvent,
   decisionId: string,
   version: number,
-): Pick<GraphState, "selection" | "newVersionAvailable"> {
-  if (e.caused_by_visitor) return { selection: { decisionId, version }, newVersionAvailable: null };
-  if (state.selection?.decisionId === decisionId) {
-    return { selection: state.selection, newVersionAvailable: { decisionId, version } };
-  }
-  return { selection: state.selection, newVersionAvailable: state.newVersionAvailable };
+): Pick<GraphState, "selection" | "newVersionAvailable" | "focus"> {
+  const target = { decisionId, version };
+  if (e.caused_by_visitor) return { selection: target, newVersionAvailable: null, focus: focusOn(state, target) };
+  if (!state.selection) return { selection: null, newVersionAvailable: null, focus: focusOn(state, target) };
+  return { selection: state.selection, newVersionAvailable: target, focus: state.focus };
 }
 
 function addVersion(state: GraphState, v: DecisionVersion): Record<string, DecisionVersion[]> {
@@ -405,13 +429,23 @@ function reduce(state: GraphState, e: GraphEvent): GraphState | "stale" | "resyn
   }
 }
 
-/** Selects a decision (its current version unless one is given) and clears a badge it answers. */
+/**
+ * Selects a decision (its current version unless one is given). The badge stays unless the new
+ * selection already shows its version (or a later one); clearing the selection clears the badge.
+ */
 export function select(state: GraphState, decisionId: string | null, version?: number): GraphState {
   if (decisionId === null) return { ...state, selection: null, newVersionAvailable: null };
   const d = state.decisions[decisionId];
   if (!d) return state;
   const v = version ?? d.current_version;
   const nva = state.newVersionAvailable;
-  const keepBadge = nva !== null && nva.decisionId === decisionId && nva.version > v;
-  return { ...state, selection: { decisionId, version: v }, newVersionAvailable: keepBadge ? nva : null };
+  const answered = nva !== null && nva.decisionId === decisionId && v >= nva.version;
+  return { ...state, selection: { decisionId, version: v }, newVersionAvailable: answered ? null : nva };
+}
+
+/** Follows the badge: selects the version it offers and moves the view there. */
+export function showNewVersion(state: GraphState): GraphState {
+  const nva = state.newVersionAvailable;
+  if (!nva) return state;
+  return { ...select(state, nva.decisionId, nva.version), newVersionAvailable: null, focus: focusOn(state, nva) };
 }

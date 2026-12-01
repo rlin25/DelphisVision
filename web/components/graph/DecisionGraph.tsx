@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ReactFlow, type Edge as FlowEdge, type Node as FlowNode, type NodeMouseHandler } from "@xyflow/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactFlow, useReactFlow, type Edge as FlowEdge, type Node as FlowNode, type NodeMouseHandler } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import type { GraphSnapshot } from "../../lib/api/client";
 import { layoutGraph, versionNodeId, type GraphLayout, type VersionNodeData } from "./layout";
@@ -48,17 +48,47 @@ export interface GraphSelection {
   version: number;
 }
 
+export interface GraphFocus extends GraphSelection {
+  /** Grows with every request, so the same node can be focused again. */
+  seq: number;
+}
+
+/** Duration of a token like `--dv-t-reroute` in ms (0 under prefers-reduced-motion). */
+function tokenMs(name: string): number {
+  if (typeof window === "undefined") return 0;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const n = parseFloat(raw);
+  return Number.isFinite(n) ? (raw.endsWith("ms") ? n : n * 1000) : 0;
+}
+
+/** Pans and zooms to the focused version once its node exists (layout runs async after events). */
+function FocusView({ focus, nodes }: { focus: GraphFocus | null; nodes: FlowNode[] }) {
+  const { fitView } = useReactFlow();
+  const done = useRef(0);
+  useEffect(() => {
+    if (!focus || focus.seq <= done.current) return;
+    const id = versionNodeId(focus.decisionId, focus.version);
+    if (!nodes.some((n) => n.id === id)) return;
+    done.current = focus.seq;
+    void fitView({ nodes: [{ id }], duration: tokenMs("--dv-t-reroute"), maxZoom: 1, padding: 0.6 });
+  }, [focus, nodes, fitView]);
+  return null;
+}
+
 /**
  * The decision graph: one node per version, version chains left to right, cross edges.
- * `selection` marks the selected version node; clicking a version node calls `onSelectVersion`.
+ * `selection` marks the selected version node; clicking a version node calls `onSelectVersion`;
+ * a new `focus` moves the view to that version.
  */
 export function DecisionGraph({
   snapshot,
   selection = null,
   onSelectVersion,
+  focus = null,
 }: {
   snapshot: GraphSnapshot;
   selection?: GraphSelection | null;
+  focus?: GraphFocus | null;
   onSelectVersion?: (decisionId: string, version: number) => void;
 }) {
   const [flow, setFlow] = useState<{ nodes: FlowNode[]; edges: FlowEdge[] } | null>(null);
@@ -104,7 +134,9 @@ export function DecisionGraph({
         nodesConnectable={false}
         edgesFocusable={false}
         proOptions={{ hideAttribution: false }}
-      />
+      >
+        <FocusView focus={focus} nodes={nodes} />
+      </ReactFlow>
     </div>
   );
 }
