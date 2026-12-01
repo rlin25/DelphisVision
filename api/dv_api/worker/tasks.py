@@ -7,15 +7,21 @@ from uuid import UUID
 
 from celery import signals
 
+from dv_api.adversary import challenge_ghost
 from dv_api.classifier import AnthropicModelClient
 from dv_api.config import load_config
 from dv_api.db import connect
 from dv_api.enqueue import enqueue_process_message
+from dv_api.ghost_lifecycle import expire_ghosts
 from dv_api.memory import memory_from_config
 from dv_api.outbox import redis_client
+from dv_api.outbox import sweep as publish_outbox
+from dv_api.slack_prompts import SYNC_TASK_NAME, client_from_config, sync_owner_sandbox, sync_prompt
 
 from .app import (
+    EXPIRE_TASK_NAME,
     QUEUED_GRACE_SECONDS,
+    SLACK_PROMPT_SWEEP_TASK_NAME,
     SWEEP_TASK_NAME,
     apply_time_limits,
     celery_app,
@@ -32,6 +38,10 @@ def _enqueue_adversary(ghost_id: str) -> None:
     celery_app.send_task(ADVERSARY_TASK_NAME, args=[ghost_id])
 
 
+def _enqueue_slack_prompt(ghost_id: str) -> None:
+    celery_app.send_task(SYNC_TASK_NAME, args=[ghost_id])
+
+
 @cache
 def worker_deps() -> WorkerDeps:
     """Built once per worker process from the runtime config. Tests replace this."""
@@ -42,6 +52,7 @@ def worker_deps() -> WorkerDeps:
         client=AnthropicModelClient(config.llm),
         redis=redis_client(),
         enqueue_adversary=_enqueue_adversary,
+        enqueue_slack_prompt=_enqueue_slack_prompt,
     )
 
 
@@ -64,6 +75,18 @@ def process_message_task(message_id: str) -> str:
     return outcome.status
 
 
+@celery_app.task(name=ADVERSARY_TASK_NAME)
+def adversary_challenge_task(ghost_id: str) -> str:
+    """``dv.adversary_challenge(ghost_id)``: one adversary call per ghost (DV-070)."""
+    d = worker_deps()
+    with connect() as conn:
+        outcome = challenge_ghost(
+            conn, ghost_id, config=d.config, client=d.client, redis_client=d.redis
+        )
+    log.info("adversary_challenge: %s -> %s (%s)", ghost_id, outcome.status, outcome.reason)
+    return outcome.status
+
+
 @celery_app.task(name=SWEEP_TASK_NAME)
 def sweep_stale_messages() -> int:
     """Re-enqueue stale ``queued`` messages; fail ``processing`` ones the worker abandoned."""
@@ -77,3 +100,42 @@ def sweep_stale_messages() -> int:
             ),
         )
     return len(result.requeued)
+
+
+@celery_app.task(name=SYNC_TASK_NAME)
+def slack_sync_prompt_task(ghost_id: str) -> str:
+    """``dv.slack_sync_prompt(ghost_id)``: post or ``chat.update`` one ghost's review prompt."""
+    deps = worker_deps()
+    slack = client_from_config(deps.config)
+    if slack is None or deps.redis is None:
+        return "skipped"
+    with connect(autocommit=True) as conn:
+        return sync_prompt(conn, deps.redis, slack, deps.config, ghost_id)
+
+
+@celery_app.task(name=SLACK_PROMPT_SWEEP_TASK_NAME)
+def slack_sync_prompts_task() -> int:
+    """``dv.slack_sync_prompts``: reconcile every open or recently resolved owner-sandbox prompt."""
+    deps = worker_deps()
+    slack = client_from_config(deps.config)
+    if slack is None or deps.redis is None:
+        return 0
+    with connect(autocommit=True) as conn:
+        results = sync_owner_sandbox(conn, deps.redis, slack, deps.config)
+    return sum(1 for r in results.values() if r in ("posted", "updated"))
+
+
+@celery_app.task(name=EXPIRE_TASK_NAME)
+def expire_ghosts_task() -> int:
+    """``dv.expire_ghosts``: expire overdue pending ghosts, then publish their events.
+
+    The publish is best effort: rows it misses stay unpublished for the outbox sweeper.
+    """
+    with connect() as conn:
+        expired = expire_ghosts(conn)
+        if expired:
+            try:
+                publish_outbox(conn, redis_client())
+            except Exception:
+                log.exception("expire_ghosts: publish failed; the outbox sweeper retries")
+    return expired

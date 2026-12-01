@@ -33,7 +33,7 @@ import redis
 from psycopg.types.json import Jsonb
 
 from dv_api import ghosts
-from dv_api.candidates import CandidateSet, retrieve_candidates
+from dv_api.candidates import CandidateSet, record_component_state, retrieve_candidates
 from dv_api.classifier import ClassifierResult, ModelCallError, ModelClient, classify_and_record
 from dv_api.config import Config
 from dv_api.enqueue import PROCESS_MESSAGE_TASK
@@ -44,7 +44,7 @@ from dv_api.usage import release_message_usage
 log = logging.getLogger(__name__)
 
 PROCESS_TASK_NAME = PROCESS_MESSAGE_TASK  # "dv.process_message"
-ADVERSARY_TASK_NAME = "dv.adversary_challenge"  # registered by the adversary issue, not here
+ADVERSARY_TASK_NAME = "dv.adversary_challenge"  # registered in .tasks; the job is dv_api.adversary
 
 Status = Literal["processed", "dropped", "failed", "skipped"]
 # Why a message ended ``dropped``; stored in ``messages.error`` so the chat can pick its reply.
@@ -156,6 +156,9 @@ class WorkerDeps:
     propose_ghost: GhostHook | None = None
     # Called after commit with each new ghost ID when ``adversary.enabled`` (step h).
     enqueue_adversary: Callable[[str], None] | None = None
+    # Called after commit with each new ghost ID of a Slack message: posts its review prompt
+    # (``dv.slack_sync_prompt``, DV-045). The prompt sweep covers a failed enqueue.
+    enqueue_slack_prompt: Callable[[str], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -200,6 +203,11 @@ def process_message(conn: psycopg.Connection, message_id: UUID, deps: WorkerDeps
             deps.enqueue_adversary(outcome.ghost_id)  # step h, after commit
         except Exception:
             log.exception("process_message: adversary enqueue failed for %s", outcome.ghost_id)
+    if outcome.ghost_id is not None and deps.enqueue_slack_prompt and message.source == "slack":
+        try:
+            deps.enqueue_slack_prompt(outcome.ghost_id)
+        except Exception:
+            log.exception("process_message: Slack prompt enqueue failed for %s", outcome.ghost_id)
     return outcome
 
 
@@ -288,9 +296,18 @@ def _attempt(
             message_id=message.message_id,
             transaction_id=message.transaction_id,
         )
-    except ModelCallError:
+    except ModelCallError as exc:
+        # The health badge (DV-075): told once per change, like the memory layer's state.
+        record_component_state(
+            conn,
+            message.sandbox_id,
+            "model_provider",
+            "slow" if exc.kind == "timeout" else "down",
+            message.transaction_id,
+        )
         conn.commit()  # keep the zero-token ledger row of the failed call
         raise
+    record_component_state(conn, message.sandbox_id, "model_provider", "ok", message.transaction_id)
 
     def make(
         status: Status, reason: DropReason | None, ghost_id: str | None = None

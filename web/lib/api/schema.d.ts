@@ -785,6 +785,10 @@ export interface components {
             /** Format: date-time */
             last_synthetic_check?: string;
             last_synthetic_ok?: boolean;
+            /** @description Memory layer calls in the last hour, from every process (the health probe is not counted) */
+            hindsight_calls?: number;
+            /** @description 95th percentile of recall latency over the last hour; left out when there was no recall */
+            recall_p95_ms?: number;
         };
     };
     responses: never;

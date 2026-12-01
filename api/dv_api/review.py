@@ -19,10 +19,12 @@ simultaneous reviews of one ghost would deadlock. Competing losers are locked wi
 decision row we hold, so waiting for it would deadlock. It is left alone and, once we commit, its
 own version check fails and it resolves itself as ``lost_to_competing`` (scenario S04).
 
-Idempotency: the first statement inserts the ``review_actions`` row keyed on
-``(sandbox_id, transaction_id)``. A repeat of the same ``transaction_id`` finds that row (waiting
-for the first to commit if it is still running) and gets the first result back unchanged, with
-``duplicate`` set; nothing else is written and nothing is published or enqueued again.
+Steps 1 and 2 (the idempotency insert and the ghost lock with its status and expiry checks) are
+DV-042's :func:`dv_api.ghost_lifecycle.claim_review`, shared with reject. Idempotency: the first
+statement inserts the ``review_actions`` row keyed on ``(sandbox_id, transaction_id)``. A repeat
+of the same ``transaction_id`` finds that row (waiting for the first to commit if it is still
+running) and gets the first result back unchanged, with ``duplicate`` set; nothing else is
+written and nothing is published or enqueued again.
 """
 
 from __future__ import annotations
@@ -38,7 +40,8 @@ import redis
 from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 
-from dv_api import ghosts
+from dv_api import ghost_lifecycle, ghosts
+from dv_api.ghost_lifecycle import GhostNotFound
 from dv_api.outbox import publish_sandbox, write_event
 
 log = logging.getLogger(__name__)
@@ -59,10 +62,7 @@ DEFAULT_TEAM = "product"
 RETAIN_TASK_NAME = "dv.retain_version"  # (sandbox_id, decision_id, version); built by DV-066
 
 RetainEnqueuer = Callable[[UUID, str, int], None]
-
-
-class GhostNotFound(LookupError):
-    """No ghost with this ID in this sandbox (HTTP 404)."""
+PromptSyncEnqueuer = Callable[[str], None]  # dv.slack_sync_prompt(ghost_id)
 
 
 @dataclass(frozen=True)
@@ -75,6 +75,7 @@ class ReviewOutcome:
     decision_id: str | None = None
     version: int | None = None
     duplicate: bool = False  # a repeated transaction_id: this is the first call's result
+    resolved: tuple[str, ...] = ()  # ghosts this call moved out of pending (for prompt syncs)
 
     @property
     def ok(self) -> bool:
@@ -100,6 +101,14 @@ def enqueue_retain_version(sandbox_id: UUID, decision_id: str, version: int) -> 
     celery_app.send_task(RETAIN_TASK_NAME, args=[str(sandbox_id), decision_id, version])
 
 
+def enqueue_slack_prompt_sync(ghost_id: str) -> None:
+    """Queue ``dv.slack_sync_prompt(ghost_id)`` so a Slack review prompt shows the outcome now."""
+    from dv_api.slack_prompts import SYNC_TASK_NAME
+    from dv_api.worker.app import celery_app
+
+    celery_app.send_task(SYNC_TASK_NAME, args=[ghost_id])
+
+
 def caused_by_visitor(origin: str, source: str) -> bool:
     """``event_log.caused_by_visitor`` (section 3 step 5): the sim visitor's own action."""
     return origin == "external" and source == "sim"
@@ -113,51 +122,13 @@ def require_idle(conn: psycopg.Connection) -> None:
         raise RuntimeError("review actions run their own transaction; commit first")
 
 
-def claim_action(
-    conn: psycopg.Connection,
-    sandbox_id: UUID,
-    ghost_id: str,
-    *,
-    transaction_id: UUID,
-    action: Literal["approve", "reject"],
-    actor_id: str,
-    origin: str,
-) -> ReviewOutcome | None:
-    """Section 3 step 1, inside the caller's transaction.
-
-    Returns None when this ``transaction_id`` is new (the ``pending`` row is now ours), or the
-    stored first result when it is a repeat. Raises :class:`GhostNotFound` for a ghost that is not
-    in this sandbox.
-    """
-    known = conn.execute(
-        "SELECT 1 FROM ghosts WHERE sandbox_id = %s AND ghost_id = %s", (sandbox_id, ghost_id)
-    ).fetchone()
-    if known is None:
-        previous = stored_result(conn, sandbox_id, transaction_id)
-        if previous is not None:
-            return previous
-        raise GhostNotFound(ghost_id)
-    row = conn.execute(
-        "INSERT INTO review_actions (sandbox_id, ghost_id, transaction_id, action, actor_id,"
-        " origin, result) VALUES (%s, %s, %s, %s, %s, %s, 'pending')"
-        " ON CONFLICT (sandbox_id, transaction_id) DO NOTHING RETURNING id",
-        (sandbox_id, ghost_id, transaction_id, action, actor_id, origin),
-    ).fetchone()
-    if row is not None:
-        return None
-    previous = stored_result(conn, sandbox_id, transaction_id)
-    assert previous is not None, "review_actions row vanished after a conflict"
-    return previous
-
-
 def stored_result(
     conn: psycopg.Connection, sandbox_id: UUID, transaction_id: UUID
 ) -> ReviewOutcome | None:
-    """The first result recorded for ``transaction_id``, rebuilt as an outcome."""
+    """The first result recorded for ``transaction_id`` (approve or reject), as an outcome."""
     row = conn.execute(
-        "SELECT a.ghost_id,"
-        " CASE WHEN a.action = 'reject' AND a.result = 'applied' THEN 'rejected' ELSE a.result END,"
-        " v.decision_id, v.version FROM review_actions a"
+        "SELECT a.ghost_id, a.action, a.result, g.status::text, v.decision_id, v.version"
+        " FROM review_actions a JOIN ghosts g ON g.ghost_id = a.ghost_id"
         " LEFT JOIN decision_versions v ON v.sandbox_id = a.sandbox_id AND v.ghost_id = a.ghost_id"
         "  AND a.action = 'approve' AND a.result = 'applied'"
         " WHERE a.sandbox_id = %s AND a.transaction_id = %s",
@@ -165,33 +136,46 @@ def stored_result(
     ).fetchone()
     if row is None:
         return None
-    return ReviewOutcome(sandbox_id, row[0], row[1], row[2], row[3], duplicate=True)
+    ghost_id, action, result, status, decision_id, version = row
+    if action == "reject" and result == "applied":
+        result = "rejected"
+    elif result == "conflict":
+        result = terminal_result(status)
+    return ReviewOutcome(sandbox_id, ghost_id, result, decision_id, version, duplicate=True)
 
 
-def record_result(
-    conn: psycopg.Connection, sandbox_id: UUID, transaction_id: UUID, result: str
-) -> None:
-    conn.execute(
-        "UPDATE review_actions SET result = %s WHERE sandbox_id = %s AND transaction_id = %s",
-        (result, sandbox_id, transaction_id),
-    )
-
-
-def lock_ghost(conn: psycopg.Connection, sandbox_id: UUID, ghost_id: str) -> dict[str, Any]:
-    """Section 3 step 2's lock: the ghost row with its message's author, text and source."""
+def load_ghost(conn: psycopg.Connection, sandbox_id: UUID, ghost_id: str) -> dict[str, Any]:
+    """The ghost row (already locked by ``claim_review``) with its message's author and text."""
     with conn.cursor(row_factory=dict_row) as cur:
         row = cur.execute(
             "SELECT g.ghost_id, g.kind::text, g.target_decision_id, g.base_version, g.message_id,"
             " g.proposed_text, g.proposed_title, g.proposed_team::text, g.confidence,"
-            " g.expires_at, g.status::text, g.expires_at <= now() AS past_expiry,"
             " m.author_id, m.text AS message_text"
             " FROM ghosts g JOIN messages m ON m.message_id = g.message_id"
-            " WHERE g.sandbox_id = %s AND g.ghost_id = %s FOR NO KEY UPDATE OF g",
+            " WHERE g.sandbox_id = %s AND g.ghost_id = %s",
             (sandbox_id, ghost_id),
         ).fetchone()
-    if row is None:  # checked in claim_action; ghosts are never deleted while their sandbox lives
+    if row is None:  # claim_review checked it; ghosts are only removed with their sandbox
         raise GhostNotFound(ghost_id)
     return row
+
+
+def ended_early(
+    conn: psycopg.Connection,
+    sandbox_id: UUID,
+    transaction_id: UUID,
+    done: ghost_lifecycle.ReviewOutcome,
+) -> ReviewOutcome:
+    """A review ``claim_review`` (or ``reject_ghost``) finished, in ``ReviewResult`` terms."""
+    if done.duplicate:
+        stored = stored_result(conn, sandbox_id, transaction_id)
+        assert stored is not None, "a duplicate always has its review_actions row"
+        return stored
+    if done.result == "applied":  # only reject_ghost finishes an applied review
+        return ReviewOutcome(sandbox_id, done.ghost_id, "rejected", resolved=(done.ghost_id,))
+    if done.result == "expired":  # claim_review expired the ghost just now
+        return ReviewOutcome(sandbox_id, done.ghost_id, "expired", resolved=(done.ghost_id,))
+    return ReviewOutcome(sandbox_id, done.ghost_id, terminal_result(done.ghost_status))
 
 
 def terminal_result(status: str) -> str:
@@ -241,10 +225,12 @@ def after_commit(
     *,
     redis_client: redis.Redis | None,
     enqueue_retain: RetainEnqueuer | None,
+    enqueue_prompt_sync: PromptSyncEnqueuer | None = None,
 ) -> None:
-    """Section 3 "after commit": publish the events, then queue the retain. Failures are logged
-    only: the outbox sweeper republishes, and DV-066's startup task re-enqueues the retain for any
-    ``decision_evidence`` row without a ``hindsight_memory_id``."""
+    """Section 3 "after commit": publish the events, queue the retain, then queue a Slack prompt
+    sync for every ghost that left ``pending``. Failures are logged only: the outbox sweeper
+    republishes, DV-066's startup task re-enqueues the retain for any ``decision_evidence`` row
+    without a ``hindsight_memory_id``, and the Slack beat sweep reconciles prompts."""
     if outcome.duplicate:
         return
     if redis_client is not None:
@@ -262,6 +248,12 @@ def after_commit(
             enqueue_retain(outcome.sandbox_id, outcome.decision_id, outcome.version)
         except Exception:
             log.exception("review: %s enqueue failed for %s", RETAIN_TASK_NAME, outcome.ghost_id)
+    if enqueue_prompt_sync is not None:
+        for resolved in outcome.resolved:
+            try:
+                enqueue_prompt_sync(resolved)
+            except Exception:
+                log.exception("review: prompt sync enqueue failed for %s", resolved)
 
 
 # ------------------------------------------------------------------------------------- approve
@@ -278,6 +270,7 @@ def approve_ghost(
     source: Source = "sim",
     redis_client: redis.Redis | None = None,
     enqueue_retain: RetainEnqueuer | None = None,
+    enqueue_prompt_sync: PromptSyncEnqueuer | None = None,
 ) -> ReviewOutcome:
     """Approve a pending ghost: section 3 in one transaction, then publish and retain.
 
@@ -289,20 +282,29 @@ def approve_ghost(
     require_idle(conn)
     visitor = caused_by_visitor(origin, source)
     with conn.transaction():
-        previous = claim_action(
+        claimed = ghost_lifecycle.claim_review(
             conn,
             sandbox_id,
             ghost_id,
-            transaction_id=transaction_id,
             action="approve",
+            transaction_id=transaction_id,
+            origin=origin,  # type: ignore[arg-type]
             actor_id=actor_id,
-            origin=origin,
         )
-        if previous is not None:
-            return previous
-        outcome = _approve(conn, sandbox_id, ghost_id, transaction_id, actor_id, origin, visitor)
-        record_result(conn, sandbox_id, transaction_id, outcome.result)
-    after_commit(conn, outcome, redis_client=redis_client, enqueue_retain=enqueue_retain)
+        if isinstance(claimed, ghost_lifecycle.ReviewOutcome):
+            outcome = ended_early(conn, sandbox_id, transaction_id, claimed)
+        else:
+            outcome = _approve(
+                conn, sandbox_id, ghost_id, transaction_id, actor_id, origin, visitor
+            )
+            ghost_lifecycle.finish_review(conn, claimed.review_id, outcome.result)  # type: ignore[arg-type]
+    after_commit(
+        conn,
+        outcome,
+        redis_client=redis_client,
+        enqueue_retain=enqueue_retain,
+        enqueue_prompt_sync=enqueue_prompt_sync,
+    )
     return outcome
 
 
@@ -315,17 +317,13 @@ def _approve(
     origin: str,
     visitor: bool,
 ) -> ReviewOutcome:
-    ghost = lock_ghost(conn, sandbox_id, ghost_id)
+    """Steps 3 to 5 for a ghost ``claim_review`` locked and found pending and unexpired."""
+    ghost = load_ghost(conn, sandbox_id, ghost_id)
     resolve: dict[str, Any] = {
         "transaction_id": transaction_id,
         "origin": origin,
         "visitor": visitor,
     }
-    if ghost["status"] != "pending":
-        return ReviewOutcome(sandbox_id, ghost_id, terminal_result(ghost["status"]))
-    if ghost["past_expiry"]:
-        resolve_ghost(conn, sandbox_id, ghost, "expired", resolved_by="system", **resolve)
-        return ReviewOutcome(sandbox_id, ghost_id, "expired")
 
     if ghost["kind"] == "new_decision":
         decision_id, version, event, payload = _create_decision(conn, sandbox_id, ghost)
@@ -334,7 +332,7 @@ def _approve(
         if bumped is None:
             status = _moved_status(conn, sandbox_id, ghost)
             resolve_ghost(conn, sandbox_id, ghost, status, resolved_by="system", **resolve)
-            return ReviewOutcome(sandbox_id, ghost_id, status)
+            return ReviewOutcome(sandbox_id, ghost_id, status, resolved=(ghost_id,))
         decision_id, version, event, payload = bumped
 
     conn.execute(
@@ -367,7 +365,9 @@ def _approve(
             caused_by_visitor=visitor,
             payload={"ghost_id": loser, "reason": "lost_to_competing"},
         )
-    return ReviewOutcome(sandbox_id, ghost_id, "applied", decision_id, version)
+    return ReviewOutcome(
+        sandbox_id, ghost_id, "applied", decision_id, version, resolved=(ghost_id, *losers)
+    )
 
 
 def _insert_version(

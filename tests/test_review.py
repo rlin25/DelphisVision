@@ -162,3 +162,24 @@ def test_two_simultaneous_approvals_of_one_ghost_do_not_deadlock(
         assert not errors, errors
         assert all(r.result in ("applied", "conflict") for r in results)
     assert sorted(r.result for r in results).count("applied") == 1
+
+
+def test_prompt_sync_is_queued_for_every_ghost_that_left_pending(
+    conn: psycopg.Connection, sandbox: UUID
+) -> None:
+    a, _ = golden_ghost(conn, sandbox, "G01")
+    b, _ = golden_ghost(conn, sandbox, "G01")
+    synced: list[str] = []
+    txn = uuid4()
+    for _ in range(2):  # the repeat queues nothing
+        outcome = approve_ghost(
+            conn,
+            sandbox,
+            a,
+            transaction_id=txn,
+            actor_id="U1",
+            source="slack",
+            enqueue_prompt_sync=synced.append,
+        )
+    assert outcome.duplicate
+    assert synced == [a, b]

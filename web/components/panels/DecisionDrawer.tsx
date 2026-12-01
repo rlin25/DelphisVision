@@ -14,6 +14,24 @@ import { SupersessionPanel } from "./SupersessionPanel";
  * chain. Everything follows the store's selection; GET /decisions/{id} adds people and quotes.
  * `badge` is a slot above the title (the "new version available" badge).
  */
+/** The drawer's confidence bar: gold, one of the few places gold may appear (DESIGN-BRIEF rule 2). */
+function ConfidenceBar({ value }: { value: number }) {
+  const pct = Math.round(value * 100);
+  return (
+    <span
+      className="mt-[calc(var(--dv-s1)*1.5)] block h-s1 w-30 overflow-hidden rounded-full bg-line"
+      role="meter"
+      aria-label="confidence"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+      title={`confidence ${pct}%`}
+    >
+      <i className="block h-full rounded-full bg-gold" style={{ width: `${pct}%` }} />
+    </span>
+  );
+}
+
 export function DecisionDrawer({ badge }: { badge?: ReactNode }) {
   const decision = useSelectedDecision();
   const version = useSelectedVersion();
@@ -46,7 +64,9 @@ export function DecisionDrawer({ badge }: { badge?: ReactNode }) {
         <span className={styles.num}>{decision.decision_id}</span> · {versions.length}{" "}
         {versions.length === 1 ? "version" : "versions"}
         {owner ? ` · owner ${owner}` : ""}
+        {version.confidence != null ? " · confidence" : ""}
       </p>
+      {version.confidence != null && <ConfidenceBar value={version.confidence} />}
       <p className={styles.versionText}>{version.text}</p>
       <EvidencePanel detail={detail} />
       <PeoplePanel detail={detail} />
