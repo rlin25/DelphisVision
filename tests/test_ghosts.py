@@ -85,7 +85,11 @@ def test_new_decision_never_competes(conn: psycopg.Connection, sandbox: UUID) ->
 
 
 def test_third_ghost_updates_the_whole_group(conn: psycopg.Connection, sandbox: UUID) -> None:
-    a, b, c = (_ghost(conn, sandbox, REVISE) for _ in range(3))
+    made = []
+    for _ in range(3):  # one transaction each, as in the worker: created_at orders the group
+        made.append(_ghost(conn, sandbox, REVISE))
+        conn.commit()
+    a, b, c = made
     assert _events(conn, sandbox)[-4:] == [
         ("ghost.proposed", c, [a, b]),
         ("ghost.competing", a, [b, c]),
