@@ -11,11 +11,14 @@ from dv_api.classifier import AnthropicModelClient
 from dv_api.config import load_config
 from dv_api.db import connect
 from dv_api.enqueue import enqueue_process_message
+from dv_api.ghost_lifecycle import expire_ghosts
 from dv_api.memory import memory_from_config
 from dv_api.outbox import redis_client
+from dv_api.outbox import sweep as publish_outbox
 from dv_api.slack_prompts import SYNC_TASK_NAME, client_from_config, sync_owner_sandbox, sync_prompt
 
 from .app import (
+    EXPIRE_TASK_NAME,
     QUEUED_GRACE_SECONDS,
     SLACK_PROMPT_SWEEP_TASK_NAME,
     SWEEP_TASK_NAME,
@@ -107,3 +110,19 @@ def slack_sync_prompts_task() -> int:
     with connect(autocommit=True) as conn:
         results = sync_owner_sandbox(conn, deps.redis, slack, deps.config)
     return sum(1 for r in results.values() if r in ("posted", "updated"))
+
+
+@celery_app.task(name=EXPIRE_TASK_NAME)
+def expire_ghosts_task() -> int:
+    """``dv.expire_ghosts``: expire overdue pending ghosts, then publish their events.
+
+    The publish is best effort: rows it misses stay unpublished for the outbox sweeper.
+    """
+    with connect() as conn:
+        expired = expire_ghosts(conn)
+        if expired:
+            try:
+                publish_outbox(conn, redis_client())
+            except Exception:
+                log.exception("expire_ghosts: publish failed; the outbox sweeper retries")
+    return expired
