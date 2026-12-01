@@ -44,7 +44,7 @@ from dv_api.usage import release_message_usage
 log = logging.getLogger(__name__)
 
 PROCESS_TASK_NAME = PROCESS_MESSAGE_TASK  # "dv.process_message"
-ADVERSARY_TASK_NAME = "dv.adversary_challenge"  # registered by the adversary issue, not here
+ADVERSARY_TASK_NAME = "dv.adversary_challenge"  # registered in .tasks; the job is dv_api.adversary
 
 Status = Literal["processed", "dropped", "failed", "skipped"]
 # Why a message ended ``dropped``; stored in ``messages.error`` so the chat can pick its reply.

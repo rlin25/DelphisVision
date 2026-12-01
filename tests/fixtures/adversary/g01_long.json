@@ -1,0 +1,11 @@
+{
+  "case": "G01-long",
+  "message_text": "Actually, let's push the launch back a month",
+  "note": "A reply that ignores the length rule and runs into max_tokens; exercises the 280 character cap. Hand-written; no model was called.",
+  "reply": {
+    "text": "\"Challenge: Pushing the public launch to March 24 collides with several commitments already in the log. The announcement timing in D-008 is booked against the original date and its spend is non-refundable, the beta cohort was promised general availability before the pricing in D-007 takes effect, and engineering capacity for March is already allocated to the SSO work, so the slip may cascade into a second, larger slip that nobody has",
+    "tokens_in": 1180,
+    "tokens_out": 120,
+    "stop_reason": "max_tokens"
+  }
+}

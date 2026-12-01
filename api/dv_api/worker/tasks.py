@@ -7,6 +7,7 @@ from uuid import UUID
 
 from celery import signals
 
+from dv_api.adversary import challenge_ghost
 from dv_api.classifier import AnthropicModelClient
 from dv_api.config import load_config
 from dv_api.db import connect
@@ -71,6 +72,18 @@ def process_message_task(message_id: str) -> str:
     with connect() as conn:
         outcome = process_message(conn, UUID(message_id), worker_deps())
     log.info("process_message: %s -> %s", message_id, outcome.status)
+    return outcome.status
+
+
+@celery_app.task(name=ADVERSARY_TASK_NAME)
+def adversary_challenge_task(ghost_id: str) -> str:
+    """``dv.adversary_challenge(ghost_id)``: one adversary call per ghost (DV-070)."""
+    d = worker_deps()
+    with connect() as conn:
+        outcome = challenge_ghost(
+            conn, ghost_id, config=d.config, client=d.client, redis_client=d.redis
+        )
+    log.info("adversary_challenge: %s -> %s (%s)", ghost_id, outcome.status, outcome.reason)
     return outcome.status
 
 
