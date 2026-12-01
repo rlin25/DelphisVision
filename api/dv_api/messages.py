@@ -13,6 +13,11 @@ Contract: ``contracts/ghost-state-machine.md`` section 1 steps 1 to 5, ``contrac
 
 :func:`insert_message` holds steps 4 and the sandbox touch, so the Slack adapter (DV-044) can reuse
 it for the owner sandbox, which has no cookie.
+
+``POST /v1/messages/{message_id}/retry`` (DV-074) re-queues a ``failed`` message of the visitor's
+sandbox: the "couldn't process, try again" button. It counts as a message for the rate limit and
+the budget (it costs a model call again); the failed attempt itself was never counted. Repeating it
+while the message is queued or processing answers 202 again and queues nothing more.
 """
 
 import asyncio
@@ -160,6 +165,23 @@ def _budget_refusal(session_id: uuid.UUID, config: Config) -> JSONResponse | Non
     return None
 
 
+async def _refuse(
+    r: aioredis.Redis | None, session_id: uuid.UUID, config: Config
+) -> JSONResponse | None:
+    """429 for the message rate limit (a retry counts as a message) or the budget, else None."""
+    if r is not None:
+        try:
+            async with asyncio.timeout(RATE_LIMIT_TIMEOUT_SECONDS):
+                wait = await check_message_rate_limit(r, session_id, config)
+        except (redis.RedisError, TimeoutError):
+            # The budget below still caps spend, so a Redis outage does not stop the demo.
+            log.warning("messages: rate limiter unavailable, allowing the message")
+            wait = None
+        if wait is not None:
+            return too_many_requests("rate_limited", "Slow down a little.", wait)
+    return await run_in_threadpool(_budget_refusal, session_id, config)
+
+
 def _store(sandbox_id: uuid.UUID, msg: MessageIn, ttl: int) -> Ingested:
     with connect(autocommit=True) as conn:
         return insert_message(conn, sandbox_id, msg, ttl)
@@ -190,19 +212,7 @@ async def post_message(
     if visitor is None:
         return error_response(404, "not_found", "No active session. Start one with POST /session.")
 
-    r: aioredis.Redis | None = state.redis
-    if r is not None:
-        try:
-            async with asyncio.timeout(RATE_LIMIT_TIMEOUT_SECONDS):
-                wait = await check_message_rate_limit(r, visitor.session_id, config)
-        except (redis.RedisError, TimeoutError):
-            # The budget below still caps spend, so a Redis outage does not stop the demo.
-            log.warning("messages: rate limiter unavailable, allowing the message")
-            wait = None
-        if wait is not None:
-            return too_many_requests("rate_limited", "Slow down a little.", wait)
-
-    refusal = await run_in_threadpool(_budget_refusal, visitor.session_id, config)
+    refusal = await _refuse(state.redis, visitor.session_id, config)
     if refusal is not None:
         return refusal
 
@@ -221,3 +231,99 @@ async def post_message(
         # The row is committed and stays queued; the worker's sweep picks it up (DV-033).
         log.exception("messages: enqueue failed for %s", ingested.message.message_id)
     return ingested.message
+
+
+RetryState = Literal["requeued", "pending", "not_failed", "not_found"]
+
+
+def message_retry_state(
+    conn: psycopg.Connection, sandbox_id: uuid.UUID, message_id: uuid.UUID
+) -> RetryState:
+    """What a retry would do now, without doing it: ``requeued`` means the message is failed."""
+    row = conn.execute(
+        "SELECT status::text FROM messages WHERE message_id = %s AND sandbox_id = %s",
+        (message_id, sandbox_id),
+    ).fetchone()
+    if row is None:
+        return "not_found"
+    if row[0] == "failed":
+        return "requeued"
+    return "pending" if row[0] in ("queued", "processing") else "not_failed"
+
+
+def requeue_failed_message(
+    conn: psycopg.Connection, sandbox_id: uuid.UUID, message_id: uuid.UUID
+) -> RetryState:
+    """Put a ``failed`` message back to ``queued`` and resolve its open dead letters.
+
+    Returns ``requeued`` only for the call that moved it; a concurrent or repeated retry gets the
+    state it finds. Commits before returning, so the worker can claim it once enqueued.
+    """
+    with conn.transaction():
+        row = conn.execute(
+            "UPDATE messages SET status = 'queued', error = NULL, processed_at = NULL"
+            " WHERE message_id = %s AND sandbox_id = %s AND status = 'failed'"
+            " RETURNING message_id",
+            (message_id, sandbox_id),
+        ).fetchone()
+        if row is None:
+            state = message_retry_state(conn, sandbox_id, message_id)
+            return "pending" if state == "requeued" else state
+        conn.execute(
+            "UPDATE dead_letters SET resolved_at = now()"
+            " WHERE message_id = %s AND resolved_at IS NULL",
+            (message_id,),
+        )
+    return "requeued"
+
+
+def _retry_state(sandbox_id: uuid.UUID, message_id: uuid.UUID, *, requeue: bool) -> RetryState:
+    with connect(autocommit=True) as conn:
+        if requeue:
+            return requeue_failed_message(conn, sandbox_id, message_id)
+        return message_retry_state(conn, sandbox_id, message_id)
+
+
+@router.post(
+    "/messages/{message_id}/retry",
+    status_code=202,
+    response_class=Response,
+    responses={
+        202: {"description": "Re-queued"},
+        404: {"description": "Unknown message"},
+        409: {"description": "Message is not in a failed state"},
+    },
+)
+async def retry_message(message_id: uuid.UUID, request: Request) -> Response:
+    state = request.app.state
+    config: Config = state.config
+
+    visitor = await run_in_threadpool(_visitor, request.cookies.get(config.sessions.cookie_name))
+    if visitor is None:
+        return error_response(404, "not_found", "No active session. Start one with POST /session.")
+
+    current = await run_in_threadpool(_retry_state, visitor.sandbox_id, message_id, requeue=False)
+    if current == "not_found":
+        return error_response(404, "not_found", "Unknown message.")
+    if current == "not_failed":
+        return error_response(409, "not_failed", "Only a failed message can be retried.")
+    if current == "pending":
+        return Response(status_code=202)  # already retried; nothing more to queue
+
+    refusal = await _refuse(state.redis, visitor.session_id, config)
+    if refusal is not None:
+        return refusal
+
+    result = await run_in_threadpool(_retry_state, visitor.sandbox_id, message_id, requeue=True)
+    if result == "not_found":
+        return error_response(404, "not_found", "Unknown message.")
+    if result == "not_failed":
+        return error_response(409, "not_failed", "Only a failed message can be retried.")
+    if result == "requeued":
+        enqueue: Enqueuer = getattr(state, "enqueue_message", enqueue_process_message)
+        try:
+            await run_in_threadpool(enqueue, message_id)
+        except Exception:
+            # Committed as queued; the worker's stale sweep enqueues it (DV-033).
+            log.exception("messages: enqueue failed for retry of %s", message_id)
+    return Response(status_code=202)
