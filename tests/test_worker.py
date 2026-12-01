@@ -292,6 +292,24 @@ def test_model_failure_goes_to_dead_letters(conn: psycopg.Connection, sandbox: U
     ]
 
 
+def test_model_provider_state_reaches_the_sandbox(conn: psycopg.Connection, sandbox: UUID) -> None:
+    """``system.degraded`` (``model_provider``) once per change, for the health badge (DV-075)."""
+    for error in (ModelCallError("timeout", "APITimeoutError"), ModelCallError("api", "500")):
+        process_message(conn, add_message(conn, sandbox, G01_TEXT), deps(FlakyClient(error, 9)))
+    process_message(
+        conn, add_message(conn, sandbox, G01_TEXT), deps(RecordedModelClient.from_files(G01))
+    )
+    process_message(
+        conn, add_message(conn, sandbox, G01_TEXT), deps(RecordedModelClient.from_files(G01))
+    )
+    degraded = [e["payload"] for e in events(conn, sandbox) if e["type"] == "system.degraded"]
+    assert degraded == [
+        {"component": "model_provider", "state": "slow"},
+        {"component": "model_provider", "state": "down"},
+        {"component": "model_provider", "state": "ok"},
+    ]
+
+
 def test_transient_error_is_retried_once(conn: psycopg.Connection, sandbox: UUID) -> None:
     message_id = add_message(conn, sandbox, G01_TEXT)
     client = FlakyClient(RuntimeError("blip"), failures=1, ok=RecordedModelClient.from_files(G01))

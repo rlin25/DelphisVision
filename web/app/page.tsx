@@ -1,5 +1,6 @@
 import { ChatPanel } from "../components/chat/ChatPanel";
 import { GraphPanel } from "../components/graph/GraphPanel";
+import { HealthToggle } from "../components/health/HealthToggle";
 import { DecisionDrawer } from "../components/panels/DecisionDrawer";
 import { NewVersionBadge } from "../components/panels/NewVersionBadge";
 import { TimelinePanel } from "../components/panels/TimelinePanel";
@@ -44,7 +45,16 @@ export default async function Home() {
         <Workspace
           chat={<ChatPanel />}
           graph={<GraphPanel />}
-          drawer={<DecisionDrawer badge={<NewVersionBadge />} />}
+          drawer={
+            <DecisionDrawer
+              badge={
+                <>
+                  <HealthToggle />
+                  <NewVersionBadge />
+                </>
+              }
+            />
+          }
           timeline={<TimelinePanel />}
         />
       </main>
