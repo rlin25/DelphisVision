@@ -18,7 +18,7 @@ import sys
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 import psycopg
@@ -97,8 +97,13 @@ def load_seed(
     *,
     now: datetime,
     bank_id: str = SEED_BANK_ID,
+    state: Literal["ready", "provisioning"] = "ready",
 ) -> SeedCounts:
-    """Create or replace the seed sandbox from parsed seed JSON, in one transaction."""
+    """Create or replace the seed sandbox from parsed seed JSON, in one transaction.
+
+    ``state="provisioning"`` keeps visitors from copying the seed until its Hindsight bank is
+    built (the seed bank builder, ``dv_api.seed_bank``, marks it ready afterwards).
+    """
     load_date = now.date()
     decisions = seed["decisions"]
     decision_seq = max(int(d["decision_id"].removeprefix("D-")) for d in decisions)
@@ -106,11 +111,11 @@ def load_seed(
     with conn.transaction():
         row = conn.execute(
             "INSERT INTO sandboxes (kind, state, bank_id, decision_seq)"
-            " VALUES ('seed', 'ready', %s, %s)"
+            " VALUES ('seed', %s, %s, %s)"
             " ON CONFLICT (bank_id) DO UPDATE"
-            " SET state = 'ready', decision_seq = EXCLUDED.decision_seq"
+            " SET state = EXCLUDED.state, decision_seq = EXCLUDED.decision_seq"
             " RETURNING sandbox_id, kind",
-            (bank_id, decision_seq),
+            (state, bank_id, decision_seq),
         ).fetchone()
         assert row is not None
         sandbox_id, kind = row

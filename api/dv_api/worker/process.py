@@ -25,7 +25,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from decimal import Decimal
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -351,14 +350,15 @@ def _finish(
 def _charge(
     conn: psycopg.Connection, message: ClaimedMessage, result: ClassifierResult, deps: WorkerDeps
 ) -> None:
-    """Add the counted classifier cost to the session's meter and emit ``usage.updated``.
+    """Mark the message counted in the meter and emit ``usage.updated``.
 
-    Sandboxes without a session (seed, Slack, synthetic) have no meter.
+    The meter itself is summed from ``usage_ledger`` (``dv_api.usage``), where the classifier's
+    counted row already is. Sandboxes without a session (seed, Slack, synthetic) have no meter.
     """
     row = conn.execute(
-        "UPDATE sessions SET spent_usd = spent_usd + %s, messages_counted = messages_counted + 1"
+        "UPDATE sessions SET messages_counted = messages_counted + 1"
         " WHERE sandbox_id = %s RETURNING session_id",
-        (Decimal(result.cost_usd), message.sandbox_id),
+        (message.sandbox_id,),
     ).fetchone()
     conn.execute(
         "UPDATE messages SET counted_in_meter = true WHERE message_id = %s", (message.message_id,)

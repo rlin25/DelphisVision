@@ -163,8 +163,8 @@ def test_message_gets_label_and_confidence(conn: psycopg.Connection, sandbox: UU
     ).fetchall()
     assert ledger == [("classify", True, Decimal("0.000097"))]
     assert conn.execute(
-        "SELECT spent_usd, messages_counted FROM sessions WHERE sandbox_id = %s", (sandbox,)
-    ).fetchone() == (Decimal("0.000097"), 1)
+        "SELECT messages_counted FROM sessions WHERE sandbox_id = %s", (sandbox,)
+    ).fetchone() == (1,)
     [usage] = [e for e in events(conn, sandbox) if e["type"] == "usage.updated"]
     assert usage["payload"]["state"] == "ok" and usage["payload"]["used"] == pytest.approx(9.7e-5)
 
@@ -256,7 +256,7 @@ def test_pending_cap_drops_without_charging(conn: psycopg.Connection, sandbox: U
     assert conn.execute(
         "SELECT counted FROM usage_ledger WHERE message_id = %s", (message_id,)
     ).fetchall() == [(False,)]
-    assert conn.execute("SELECT spent_usd FROM sessions").fetchone() == (Decimal(0),)
+    assert [e for e in events(conn, sandbox) if e["type"] == "usage.updated"] == []
 
 
 def test_claim_processes_a_message_once(conn: psycopg.Connection, sandbox: UUID) -> None:

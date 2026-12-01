@@ -1,0 +1,9 @@
+{
+  "description": "An Approve click on a review prompt (interactivity endpoint, DV-050)",
+  "headers": {
+    "Content-Type": "application/x-www-form-urlencoded",
+    "X-Slack-Request-Timestamp": "1796169600",
+    "X-Slack-Signature": "v0=e7ee5ba77a0625ea5be8dff027f45d3894e55e1221bde27abaf22bb82400f30f"
+  },
+  "body": "payload=%7B%22type%22%3A%22block_actions%22%2C%22user%22%3A%7B%22id%22%3A%22U0123ABC%22%2C%22username%22%3A%22owner%22%2C%22team_id%22%3A%22T0TEST%22%7D%2C%22api_app_id%22%3A%22A0TEST%22%2C%22team%22%3A%7B%22id%22%3A%22T0TEST%22%2C%22domain%22%3A%22delphi-demo%22%7D%2C%22container%22%3A%7B%22type%22%3A%22message%22%2C%22message_ts%22%3A%221796169601.000200%22%2C%22channel_id%22%3A%22C0TEST%22%2C%22is_ephemeral%22%3Afalse%7D%2C%22channel%22%3A%7B%22id%22%3A%22C0TEST%22%2C%22name%22%3A%22decisions%22%7D%2C%22response_url%22%3A%22https%3A%2F%2Fhooks.slack.test%2Factions%2FT0TEST%2F1%2Fabc%22%2C%22actions%22%3A%5B%7B%22type%22%3A%22button%22%2C%22action_id%22%3A%22ghost_approve%22%2C%22block_id%22%3A%22ghost_gh_ab12cd34ef56%22%2C%22value%22%3A%22gh_ab12cd34ef56%22%2C%22style%22%3A%22primary%22%2C%22text%22%3A%7B%22type%22%3A%22plain_text%22%2C%22text%22%3A%22Approve%22%7D%2C%22action_ts%22%3A%221796169602.000300%22%7D%5D%7D"
+}
