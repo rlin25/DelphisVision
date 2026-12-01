@@ -98,6 +98,21 @@ BLOCK_ACTIONS = {
     ],
 }
 
+# The same prompt's Reject button, clicked by a second reviewer.
+BLOCK_ACTIONS_REJECT = {
+    **BLOCK_ACTIONS,
+    "user": {"id": "U0456DEF", "username": "reviewer", "team_id": TEAM},
+    "actions": [
+        {
+            **BLOCK_ACTIONS["actions"][0],
+            "action_id": "ghost_reject",
+            "style": "danger",
+            "text": {"type": "plain_text", "text": "Reject"},
+            "action_ts": "1796169602.000400",
+        }
+    ],
+}
+
 # name -> (description, payload, extra headers). JSON bodies unless the payload is a str.
 CASES: dict[str, tuple[str, Any, dict[str, str]]] = {
     "url_verification": (
@@ -195,6 +210,11 @@ CASES: dict[str, tuple[str, Any, dict[str, str]]] = {
     "block_actions": (
         "An Approve click on a review prompt (interactivity endpoint, DV-050)",
         "payload=" + json.dumps(BLOCK_ACTIONS, separators=(",", ":")),
+        {"Content-Type": "application/x-www-form-urlencoded"},
+    ),
+    "block_actions_reject": (
+        "A Reject click on the same review prompt by another user (interactivity endpoint, DV-050)",
+        "payload=" + json.dumps(BLOCK_ACTIONS_REJECT, separators=(",", ":")),
         {"Content-Type": "application/x-www-form-urlencoded"},
     ),
 }
