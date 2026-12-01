@@ -24,6 +24,11 @@ names the last ``seq`` it received.
   connections survive proxies. Before each one the sandbox is checked; once it has expired the
   stream ends, and the browser's reconnect gets the no-session 404 (DV-073).
 
+``GET /v1/live/events`` is the same stream for the one owner sandbox Slack feeds (the unlisted
+``/live`` page). It needs no session and ignores any cookie. While ``make reset-live`` holds the
+owner sandbox out of service the stream ends at its next heartbeat and a reconnect gets 404 until
+it is ready again; the reset's own ``system.resync`` then tells the page to refetch.
+
 ``system.resync`` is a per-connection message, not an outbox row: its ``event_id`` and
 ``version_counter`` are the newest published ``seq``, the position the stream continues from.
 """
@@ -44,7 +49,9 @@ import redis.asyncio as aioredis
 from fastapi import APIRouter, Cookie, Header, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from dv_api.config import Config
 from dv_api.outbox import stream_id_for, stream_key
+from dv_api.slack import owner_bank_id
 
 log = logging.getLogger(__name__)
 
@@ -108,6 +115,26 @@ class StreamTarget:
     committed_seq: int  # newest seq committed, published or not (0 if none)
 
 
+_TARGET_COLUMNS = (
+    "b.sandbox_id,"
+    " (SELECT coalesce(max(e.seq), 0) FROM event_log e"
+    "   WHERE e.sandbox_id = b.sandbox_id AND e.published_at IS NOT NULL),"
+    " b.event_counter"
+)
+
+
+async def _target(query: str, params: tuple[Any, ...]) -> StreamTarget | None:
+    dsn = os.environ.get("DATABASE_URL")
+    if not dsn:
+        raise RuntimeError("DATABASE_URL is not set")
+    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
+        cur = await conn.execute(query, params)  # type: ignore[arg-type]
+        row = await cur.fetchone()
+    if row is None:
+        return None
+    return StreamTarget(sandbox_id=row[0], published_seq=int(row[1]), committed_seq=int(row[2]))
+
+
 async def resolve_session(session_cookie: str | None) -> StreamTarget | None:
     """The ready sandbox behind a ``dv_session`` cookie, or None."""
     if not session_cookie:
@@ -116,23 +143,20 @@ async def resolve_session(session_cookie: str | None) -> StreamTarget | None:
         session_id = uuid.UUID(session_cookie)
     except ValueError:
         return None
-    dsn = os.environ.get("DATABASE_URL")
-    if not dsn:
-        raise RuntimeError("DATABASE_URL is not set")
-    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as conn:
-        cur = await conn.execute(
-            "SELECT s.sandbox_id,"
-            " (SELECT coalesce(max(e.seq), 0) FROM event_log e"
-            "   WHERE e.sandbox_id = s.sandbox_id AND e.published_at IS NOT NULL),"
-            " b.event_counter"
-            " FROM sessions s JOIN sandboxes b USING (sandbox_id)"
-            f" WHERE s.session_id = %s AND {_USABLE}",
-            (session_id,),
-        )
-        row = await cur.fetchone()
-    if row is None:
-        return None
-    return StreamTarget(sandbox_id=row[0], published_seq=int(row[1]), committed_seq=int(row[2]))
+    return await _target(
+        f"SELECT {_TARGET_COLUMNS} FROM sessions s JOIN sandboxes b USING (sandbox_id)"
+        f" WHERE s.session_id = %s AND {_USABLE}",
+        (session_id,),
+    )
+
+
+async def resolve_owner(config: Config) -> StreamTarget | None:
+    """The owner sandbox Slack feeds (``/live``), when it is ready; never a visitor sandbox."""
+    return await _target(
+        f"SELECT {_TARGET_COLUMNS} FROM sandboxes b"
+        f" WHERE b.bank_id = %s AND b.kind = 'slack' AND {_USABLE}",
+        (owner_bank_id(config),),
+    )
 
 
 async def _still_usable(sandbox_id: uuid.UUID) -> bool:
@@ -224,23 +248,15 @@ async def _retry_only() -> AsyncIterator[str]:
     yield f"retry: {RETRY_MS}\n\n"
 
 
-@router.get("/events", response_model=None)
-async def get_events(
-    request: Request,
-    dv_session: str | None = Cookie(default=None),
-    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
-) -> StreamingResponse | JSONResponse:
-    r: aioredis.Redis | None = getattr(request.app.state, "redis", None)
-    if r is None:
-        return JSONResponse(
-            {"code": "unavailable", "message": "Event stream is unavailable."}, status_code=503
-        )
-    target = await resolve_session(dv_session)
-    if target is None:
-        return JSONResponse(
-            {"code": "not_found", "message": "No active session. POST /session first."},
-            status_code=404,
-        )
+def _unavailable() -> JSONResponse:
+    return JSONResponse(
+        {"code": "unavailable", "message": "Event stream is unavailable."}, status_code=503
+    )
+
+
+async def _stream(
+    r: aioredis.Redis, target: StreamTarget, last_event_id: str | None
+) -> StreamingResponse:
     try:
         cursor, reason = await _start(r, target, stream_key(target.sandbox_id), last_event_id)
         frames = event_stream(r, target, cursor, reason)
@@ -253,3 +269,38 @@ async def get_events(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/events", response_model=None)
+async def get_events(
+    request: Request,
+    dv_session: str | None = Cookie(default=None),
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+) -> StreamingResponse | JSONResponse:
+    r: aioredis.Redis | None = getattr(request.app.state, "redis", None)
+    if r is None:
+        return _unavailable()
+    target = await resolve_session(dv_session)
+    if target is None:
+        return JSONResponse(
+            {"code": "not_found", "message": "No active session. POST /session first."},
+            status_code=404,
+        )
+    return await _stream(r, target, last_event_id)
+
+
+@router.get("/live/events", response_model=None)
+async def get_live_events(
+    request: Request,
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+) -> StreamingResponse | JSONResponse:
+    r: aioredis.Redis | None = getattr(request.app.state, "redis", None)
+    if r is None:
+        return _unavailable()
+    target = await resolve_owner(request.app.state.config)
+    if target is None:
+        return JSONResponse(
+            {"code": "not_found", "message": "The live sandbox is not ready. Run make reset-live."},
+            status_code=404,
+        )
+    return await _stream(r, target, last_event_id)
