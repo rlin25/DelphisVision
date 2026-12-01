@@ -1,5 +1,8 @@
 import { ChatPanel } from "../components/chat/ChatPanel";
 import { GraphPanel } from "../components/graph/GraphPanel";
+import { DecisionDrawer } from "../components/panels/DecisionDrawer";
+import { TimelinePanel } from "../components/panels/TimelinePanel";
+import { Workspace } from "../components/panels/Workspace";
 import styles from "./page.module.css";
 
 // Rendered per request so the API status is live, not frozen at build time.
@@ -37,10 +40,12 @@ export default async function Home() {
         </span>
       </header>
       <main className={styles.stage}>
-        <aside className={styles.chat}>
-          <ChatPanel />
-        </aside>
-        <GraphPanel />
+        <Workspace
+          chat={<ChatPanel />}
+          graph={<GraphPanel />}
+          drawer={<DecisionDrawer />}
+          timeline={<TimelinePanel />}
+        />
       </main>
     </div>
   );

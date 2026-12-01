@@ -1,4 +1,4 @@
-/* Header and stage only; the full layout (chat, drawer, timeline) arrives with DV-068. */
+/* Header and stage. The stage holds the Workspace grid (components/panels/Workspace.tsx). */
 .shell {
   height: 100vh;
   display: grid;
@@ -10,7 +10,9 @@
   display: flex;
   align-items: center;
   gap: var(--dv-s4);
-  padding: var(--dv-s3) var(--dv-s5);
+  height: 3.25rem; /* 52 */
+  box-sizing: border-box;
+  padding: 0 var(--dv-s5);
   border-bottom: thin solid var(--dv-line-soft);
 }
 
@@ -32,14 +34,6 @@
 
 .stage {
   min-height: 0;
-  display: grid;
-  grid-template-columns: 18.75rem minmax(0, 1fr);
-}
-
-/* Left column, 300 (DESIGN-BRIEF "Layout"). */
-.chat {
-  min-height: 0;
-  border-right: thin solid var(--dv-line-soft);
 }
 
 /* Status pairs a shape cue (the text) with color, never color alone. */

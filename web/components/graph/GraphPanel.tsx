@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createApiClient, loadGraph, type GraphSnapshot } from "../../lib/api/client";
+import type { GraphSnapshot } from "../../lib/api/client";
+import { useGraphActions, useGraphConnection, useGraphError, useGraphSnapshot, useSelection } from "../../lib/store";
 import { DecisionGraph } from "./DecisionGraph";
 import "./graph.css";
 
@@ -11,31 +12,40 @@ import "./graph.css";
  */
 export const USE_FIXTURE = process.env.NEXT_PUBLIC_DV_FIXTURE === "1";
 
-async function fetchSnapshot(signal: AbortSignal): Promise<GraphSnapshot> {
-  if (USE_FIXTURE) {
+/** The fixture snapshot in fixture mode (undefined while it loads), null in live mode. */
+function useFixture(): GraphSnapshot | null | undefined {
+  const [fixture, setFixture] = useState<GraphSnapshot | null | undefined>(USE_FIXTURE ? undefined : null);
+  useEffect(() => {
+    if (!USE_FIXTURE) return;
+    let live = true;
     const wantsGhosts = new URLSearchParams(window.location.search).get("fixture") === "ghosts";
-    const fixture = wantsGhosts
-      ? await import("../../fixtures/graph.ghosts.json")
-      : await import("../../fixtures/graph.seed.json");
-    return fixture.default as GraphSnapshot;
-  }
-  return loadGraph(createApiClient(), signal);
+    const load = wantsGhosts ? import("../../fixtures/graph.ghosts.json") : import("../../fixtures/graph.seed.json");
+    load.then((m) => live && setFixture(m.default as GraphSnapshot));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return fixture;
 }
 
-/** Loads GET /graph (or the dev fixture) and renders the decision graph. */
+/**
+ * Connects the graph store (GET /graph plus the event stream, or the dev fixture) and renders the
+ * decision graph from it. Clicking a version node selects it in the store, which every panel follows.
+ */
 export function GraphPanel() {
-  const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const fixture = useFixture();
+  if (fixture === undefined) return <div className="dv-graph dv-graph--loading">Loading the graph…</div>;
+  return <ConnectedGraph fixture={fixture} />;
+}
 
-  useEffect(() => {
-    const ctrl = new AbortController();
-    fetchSnapshot(ctrl.signal).then(setSnapshot, (err: unknown) => {
-      if (!ctrl.signal.aborted) setError(err instanceof Error ? err.message : String(err));
-    });
-    return () => ctrl.abort();
-  }, []);
+function ConnectedGraph({ fixture }: { fixture: GraphSnapshot | null }) {
+  useGraphConnection(fixture);
+  const snapshot = useGraphSnapshot();
+  const error = useGraphError();
+  const selection = useSelection();
+  const { select } = useGraphActions();
 
-  if (error) {
+  if (!snapshot && error) {
     return (
       <div className="dv-graph dv-graph--loading" role="alert">
         Could not load the graph ({error}).
@@ -43,5 +53,5 @@ export function GraphPanel() {
     );
   }
   if (!snapshot) return <div className="dv-graph dv-graph--loading">Loading the graph…</div>;
-  return <DecisionGraph snapshot={snapshot} />;
+  return <DecisionGraph snapshot={snapshot} selection={selection} onSelectVersion={select} />;
 }
