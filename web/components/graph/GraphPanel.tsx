@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { GraphSnapshot } from "../../lib/api/client";
 import {
+  type ConnectOptions,
   graphStore,
   useGraphActions,
   useGraphConnection,
@@ -42,16 +43,16 @@ function useFixture(): GraphSnapshot | null | undefined {
 
 /**
  * Connects the graph store (GET /graph plus the event stream, or the dev fixture) and renders the
- * decision graph from it. Clicking a version node selects it in the store, which every panel follows.
+ * decision graph from it. `connection` overrides where it connects (the /live page). Clicking a version node selects it in the store, which every panel follows.
  */
-export function GraphPanel() {
+export function GraphPanel({ connection }: { connection?: ConnectOptions } = {}) {
   const fixture = useFixture();
   if (fixture === undefined) return <div className="dv-graph dv-graph--loading">Loading the graph…</div>;
-  return <ConnectedGraph fixture={fixture} />;
+  return <ConnectedGraph fixture={fixture} connection={connection} />;
 }
 
-function ConnectedGraph({ fixture }: { fixture: GraphSnapshot | null }) {
-  useGraphConnection(fixture);
+function ConnectedGraph({ fixture, connection }: { fixture: GraphSnapshot | null; connection?: ConnectOptions }) {
+  useGraphConnection(fixture, connection);
   const snapshot = useGraphSnapshot();
   const error = useGraphError();
   const selection = useSelection();

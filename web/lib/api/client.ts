@@ -23,6 +23,8 @@ export type Health = Schemas["Health"];
 /** Next.js basePath (next.config.ts) and the API mount under it (openapi.yaml servers). */
 export const BASE_PATH = "/delphisvision";
 export const API_BASE = `${BASE_PATH}/api/v1`;
+/** GET /live/events: the owner sandbox's stream for the unlisted /live page (no session). */
+export const LIVE_EVENTS_URL = `${API_BASE}/live/events`;
 
 /** Non-2xx reply. `body` is the contract's Error shape when the server sent one. */
 export class ApiError extends Error {
@@ -103,6 +105,11 @@ export function createApiClient({ baseUrl = API_BASE, fetch: f = fetch }: ApiCli
     /** GET /decisions/{id}: one decision with versions, evidence, people and relations. */
     getDecision: (decisionId: string, signal?: AbortSignal) =>
       request<DecisionDetail>("GET", `/decisions/${encodeURIComponent(decisionId)}`, signal),
+    /** GET /live/graph: the owner's Slack-fed sandbox, read-only. 404 while it is not ready. */
+    getLiveGraph: (signal?: AbortSignal) => request<GraphSnapshot>("GET", "/live/graph", signal),
+    /** GET /live/decisions/{id}: one decision of the owner's sandbox, read-only. */
+    getLiveDecision: (decisionId: string, signal?: AbortSignal) =>
+      request<DecisionDetail>("GET", `/live/decisions/${encodeURIComponent(decisionId)}`, signal),
     /**
      * POST /messages from the simulated chat. Reusing a transaction_id returns the original
      * result (200) with its current status, so the chat also uses this to ask how a message ended.

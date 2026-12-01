@@ -35,6 +35,11 @@ export interface ConnectOptions {
   fetchSnapshot?: (signal: AbortSignal) => Promise<GraphSnapshot>;
   /** Delays before restarting a closed stream, by attempt; the last one repeats. */
   backoffMs?: number[];
+  /**
+   * Runs before a closed stream is reopened. Defaults to POST /session (start or resume the
+   * visitor's sandbox); the /live page passes a no-op, since it never starts a session.
+   */
+  beforeRestart?: () => Promise<unknown>;
 }
 
 /** EventSource.CLOSED; spelled out so this module loads where EventSource does not exist. */
@@ -50,6 +55,7 @@ export function connectEvents(opts: ConnectOptions = {}): () => void {
     opts.eventSource ?? ((u) => new EventSource(u, { withCredentials: true }) as EventSourceLike);
   const fetchSnapshot = opts.fetchSnapshot ?? ((signal) => loadGraph(client, signal));
   const backoff = opts.backoffMs ?? DEFAULT_BACKOFF_MS;
+  const beforeRestart = opts.beforeRestart ?? (() => client.startSession());
 
   let stopped = false;
   let es: EventSourceLike | null = null;
@@ -130,7 +136,7 @@ export function connectEvents(opts: ConnectOptions = {}): () => void {
       timer = null;
       try {
         // A closed stream is most often the no-session 404: start or resume the sandbox first.
-        await client.startSession();
+        await beforeRestart();
       } catch {
         // The snapshot fetch below reports the error and schedules the next attempt.
       }
