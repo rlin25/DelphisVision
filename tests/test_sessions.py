@@ -275,7 +275,13 @@ def test_resume_reports_the_sessions_spend(visit: Visit, db: psycopg.Connection)
     browser = visit()
     browser.post(SESSION)
     for spent, state in ((0.11, "ok"), (0.12, "near_cap"), (0.15, "at_capacity")):
-        db.execute("UPDATE sessions SET spent_usd = %s", (spent,))
+        # The meter sums the session's counted usage_ledger rows (DV-025).
+        db.execute("DELETE FROM usage_ledger")
+        db.execute(
+            "INSERT INTO usage_ledger (session_id, kind, cost_usd)"
+            " SELECT session_id, 'classify', %s FROM sessions",
+            (spent,),
+        )
         usage = browser.post(SESSION).json()["usage"]
         assert (usage["used_usd"], usage["state"]) == (spent, state)
         assert usage["fraction_used"] == pytest.approx(spent / 0.15)

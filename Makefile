@@ -3,7 +3,7 @@ COMPOSE   := docker compose
 DEV_IMAGE := delphisvision-dev:$(shell cat api/pyproject.toml api/Dockerfile | sha256sum | cut -c1-12)
 DEV_RUN   := docker run --rm -v "$(CURDIR)":/repo -w /repo $(DEV_IMAGE)
 
-.PHONY: up down logs ps test lint fmt dev-image
+.PHONY: up down logs ps test lint fmt dev-image loadtest
 
 ## Start Postgres, Redis, the API stub and the web stub; wait until all are healthy.
 up: .env
@@ -42,3 +42,14 @@ lint: dev-image
 
 fmt: dev-image
 	$(DEV_RUN) sh -c "ruff check --fix . && ruff format ."
+
+## Load test (DV-026, SPIKE.md S9): N simultaneous visitors against a running API, Markdown report.
+## Standard library only, so it runs with any python3. Example for the baseline run:
+##   make loadtest LOADTEST_URL=https://<host>/delphisvision/api LOADTEST_ARGS="--docker --docker-host ssh://<user>@<host>"
+LOADTEST_URL      ?= http://127.0.0.1:8000/delphisvision/api
+LOADTEST_VISITORS ?= 5
+LOADTEST_OUT      ?= loadtest-report.md
+LOADTEST_ARGS     ?=
+loadtest:
+	@python3 tools/loadtest.py --base-url "$(LOADTEST_URL)" --visitors $(LOADTEST_VISITORS) \
+	  --out "$(LOADTEST_OUT)" $(LOADTEST_ARGS); status=$$?; cat "$(LOADTEST_OUT)"; exit $$status

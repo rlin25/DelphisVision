@@ -251,3 +251,18 @@ def test_runtime_check_catches_an_undocumented_status_and_path() -> None:
         client.get(f"{API_PREFIX}/usage")
     with pytest.raises(ContractDriftError, match="path is not in contracts/openapi.yaml"):
         client.get(f"{API_PREFIX}/undocumented")
+
+
+def test_every_429_has_an_error_body_and_retry_after() -> None:
+    """DV-072: every rate or capacity refusal answers the same way."""
+    found = []
+    for template, item in openapi()["paths"].items():
+        for method, operation in item.items():
+            response = operation.get("responses", {}).get("429")
+            if response is None:
+                continue
+            found.append(f"{method} {template}")
+            schema = response["content"]["application/json"]["schema"]
+            assert schema == {"$ref": "#/components/schemas/Error"}, template
+            assert response["headers"]["Retry-After"]["schema"] == {"type": "integer"}, template
+    assert {"post /reviews/{ghost_id}", "post /messages/{message_id}/retry"} <= set(found)

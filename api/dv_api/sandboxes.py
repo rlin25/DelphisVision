@@ -101,6 +101,21 @@ def resume_session(conn: psycopg.Connection, session_id: UUID) -> Session | None
     return Session(session_id, row[0]) if row else None
 
 
+def active_sandbox(conn: psycopg.Connection, session_id: UUID) -> UUID | None:
+    """The sandbox behind a session, if it is one :func:`resume_session` would resume.
+
+    A read-only lookup for the sandbox reads (``/graph``, ``/decisions``, ``/usage``): reading
+    does not extend the sandbox's life (section 8).
+    """
+    row = conn.execute(
+        "SELECT b.sandbox_id FROM sessions s JOIN sandboxes b USING (sandbox_id)"
+        " WHERE s.session_id = %s AND b.kind = 'visitor' AND b.state = 'ready'"
+        " AND b.expires_at > now()",
+        (session_id,),
+    ).fetchone()
+    return row[0] if row else None
+
+
 def start_session(
     conn: psycopg.Connection, memory: MemoryLayer, config: Config, ip_hash: str
 ) -> Session:

@@ -1,0 +1,9 @@
+{
+  "description": "A plain user message in a channel that is not slack.channel_id: ignored",
+  "headers": {
+    "Content-Type": "application/json",
+    "X-Slack-Request-Timestamp": "1796169600",
+    "X-Slack-Signature": "v0=742a9364f61a4d0be786ade0bff74077925e99e708a0f7485f9fa4230a7efc46"
+  },
+  "body": "{\"token\":\"legacy-verification-token-unused\",\"team_id\":\"T0TEST\",\"api_app_id\":\"A0TEST\",\"event\":{\"type\":\"message\",\"channel\":\"C0OTHER\",\"user\":\"U0123ABC\",\"text\":\"Actually, let's push the launch back a month\",\"ts\":\"1796169599.000600\",\"event_ts\":\"1796169599.000600\",\"channel_type\":\"channel\",\"client_msg_id\":\"6f1e3b6a-2a4d-4f6e-9a55-0d6c2c3e1a01\"},\"type\":\"event_callback\",\"event_id\":\"Ev0OTHER0001\",\"event_time\":1796169599,\"authorizations\":[{\"enterprise_id\":null,\"team_id\":\"T0TEST\",\"user_id\":\"U0DELPHIBOT\",\"is_bot\":true,\"is_enterprise_install\":false}],\"is_ext_shared_channel\":false,\"event_context\":\"4-Ev0OTHER0001\"}"
+}
