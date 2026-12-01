@@ -5,7 +5,7 @@ Kept free of task code so the API can import it to send tasks by name
 loads the tasks through ``include``.
 
 Run a worker (with the embedded beat that schedules the stale-message and ghost expiry sweeps
-and the synthetic check)::
+the synthetic check and the evidence recovery sweep)::
 
     celery -A dv_api.worker worker --beat --loglevel=INFO
 
@@ -49,6 +49,11 @@ EXPIRE_INTERVAL_SECONDS = 15.0
 # monitoring.synthetic_interval_seconds of contracts/config.yaml (a test keeps the two equal).
 SYNTHETIC_TASK_NAME = "dv.synthetic_check"
 SYNTHETIC_INTERVAL_SECONDS = 600.0
+
+# The evidence recovery sweep (DV-066, dv_api.evidence.RESUME_TASK_NAME): re-queues lost retains
+# and ends watches that outlived hindsight.consolidation.give_up_seconds. Also run at worker start.
+EVIDENCE_RESUME_TASK_NAME = "dv.resume_evidence"
+EVIDENCE_RESUME_SECONDS = 30.0
 
 QUEUE = "dv"
 
@@ -121,6 +126,10 @@ def make_app(broker_url: str | None = None) -> Celery:
             "synthetic-check": {
                 "task": SYNTHETIC_TASK_NAME,
                 "schedule": SYNTHETIC_INTERVAL_SECONDS,
+            },
+            "resume-evidence": {
+                "task": EVIDENCE_RESUME_TASK_NAME,
+                "schedule": EVIDENCE_RESUME_SECONDS,
             },
         },
     )

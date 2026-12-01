@@ -12,14 +12,23 @@ from dv_api.classifier import AnthropicModelClient
 from dv_api.config import load_config
 from dv_api.db import connect
 from dv_api.enqueue import enqueue_process_message
+from dv_api.evidence import (
+    RESUME_TASK_NAME,
+    WATCH_TASK_NAME,
+    resume_evidence,
+    retain_version,
+    watch_evidence,
+)
 from dv_api.ghost_lifecycle import expire_ghosts
 from dv_api.memory import memory_from_config
 from dv_api.outbox import redis_client
 from dv_api.outbox import sweep as publish_outbox
+from dv_api.review import RETAIN_TASK_NAME
 from dv_api.slack_prompts import SYNC_TASK_NAME, client_from_config, sync_owner_sandbox, sync_prompt
 from dv_api.synthetic import alerter_from_env, check_and_record
 
 from .app import (
+    EVIDENCE_RESUME_TASK_NAME,
     EXPIRE_TASK_NAME,
     QUEUED_GRACE_SECONDS,
     SLACK_PROMPT_SWEEP_TASK_NAME,
@@ -44,6 +53,10 @@ def _enqueue_slack_prompt(ghost_id: str) -> None:
     celery_app.send_task(SYNC_TASK_NAME, args=[ghost_id])
 
 
+def _schedule(name: str, args: list[Any], countdown: float) -> None:
+    celery_app.send_task(name, args=args, countdown=countdown or None)
+
+
 @cache
 def worker_deps() -> WorkerDeps:
     """Built once per worker process from the runtime config. Tests replace this."""
@@ -66,6 +79,15 @@ def configure_worker(**_: Any) -> None:  # noqa: ANN401 - Celery signal kwargs
     process_message_task.soft_time_limit = limits.soft
     process_message_task.time_limit = limits.hard
     log.info("worker: dv.process_message limits soft %ss, hard %ss", limits.soft, limits.hard)
+
+
+@signals.worker_ready.connect
+def resume_evidence_at_start(**_: Any) -> None:  # noqa: ANN401 - Celery signal kwargs
+    """Startup task (ghost-state-machine.md section 3): re-queue lost retains right away."""
+    try:
+        celery_app.send_task(RESUME_TASK_NAME)
+    except Exception:
+        log.exception("worker: could not queue %s at start; the beat runs it", RESUME_TASK_NAME)
 
 
 @celery_app.task(name=PROCESS_TASK_NAME)
@@ -153,3 +175,53 @@ def synthetic_check_task() -> str:
     if state is None:
         return "skipped"
     return "pass" if state.ok else "fail"
+
+
+@celery_app.task(name=RETAIN_TASK_NAME)
+def retain_version_task(sandbox_id: str, decision_id: str, version: int) -> str:
+    """``dv.retain_version(sandbox_id, decision_id, version)``: queued by approve after commit."""
+    d = worker_deps()
+    with connect(autocommit=True) as conn:
+        status = retain_version(
+            conn,
+            d.memory,
+            d.config,
+            UUID(sandbox_id),
+            decision_id,
+            int(version),
+            schedule=_schedule,
+            redis_client=d.redis,
+        )
+    log.info("retain_version: %s %s v%s -> %s", sandbox_id, decision_id, version, status)
+    return status
+
+
+@celery_app.task(name=WATCH_TASK_NAME)
+def watch_evidence_task(sandbox_id: str, decision_id: str, version: int, errors: int = 0) -> str:
+    """``dv.watch_evidence(sandbox_id, decision_id, version, errors)``: one consolidation check."""
+    d = worker_deps()
+    with connect(autocommit=True) as conn:
+        outcome = watch_evidence(
+            conn,
+            d.memory,
+            d.config,
+            UUID(sandbox_id),
+            decision_id,
+            int(version),
+            errors=int(errors),
+            schedule=_schedule,
+            redis_client=d.redis,
+        )
+    if outcome.status != "gathering":
+        log.info(
+            "watch_evidence: %s %s v%s -> %s", sandbox_id, decision_id, version, outcome.status
+        )
+    return outcome.status
+
+
+@celery_app.task(name=EVIDENCE_RESUME_TASK_NAME)
+def resume_evidence_task() -> int:
+    """``dv.resume_evidence``: re-queue lost retains and end watches past their deadline."""
+    with connect(autocommit=True) as conn:
+        result = resume_evidence(conn, worker_deps().config, schedule=_schedule)
+    return len(result.retains) + len(result.watches)
