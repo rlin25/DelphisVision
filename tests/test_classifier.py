@@ -36,7 +36,8 @@ from dv_api.seed import load_moment, load_seed
 
 REPO = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "classifier"
-LLM = load_config(CONTRACT, ENV).llm
+CONFIG = load_config(CONTRACT, ENV)
+LLM = CONFIG.llm
 CASES = {c["id"]: c for c in golden_cases()["message_cases"]}
 
 
@@ -128,7 +129,13 @@ def test_failed_call_writes_uncounted_row_and_raises(
 
     with pytest.raises(ModelCallError):
         classify_and_record(
-            conn, "hi", CANDIDATES, client=Down(), llm=LLM, sandbox_id=sandbox, message_id=None
+            conn,
+            "hi",
+            CANDIDATES,
+            client=Down(),
+            config=CONFIG,
+            sandbox_id=sandbox,
+            message_id=None,
         )
     conn.commit()
     rows = conn.execute("SELECT tokens_in, cost_usd, counted FROM usage_ledger").fetchall()

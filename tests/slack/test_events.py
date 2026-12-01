@@ -319,6 +319,23 @@ def test_without_the_owner_sandbox_the_event_is_acknowledged_and_dropped(
     assert enqueued.queued == []
 
 
+def test_at_the_global_daily_cap_the_event_is_acknowledged_and_dropped(
+    client: ContractClient,
+    db: psycopg.Connection,
+    owner_sandbox: uuid.UUID,
+    enqueued: FakeEnqueuer,
+    config: Config,
+) -> None:
+    """Drill C7 for Slack: the daily cap refuses new messages from every sender (DV-071)."""
+    db.execute(
+        "INSERT INTO usage_ledger (kind, cost_usd) VALUES ('classify', %s)",
+        (config.budget.global_daily_usd,),
+    )
+    assert deliver(client, "message_plain").status_code == 200
+    assert rows(db) == []
+    assert enqueued.queued == []
+
+
 def test_visitor_sandboxes_are_never_fed(
     client: ContractClient,
     db: psycopg.Connection,

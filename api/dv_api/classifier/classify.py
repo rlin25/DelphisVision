@@ -17,7 +17,7 @@ import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from functools import cache
 from importlib import resources
 from typing import Any, Literal, Protocol
@@ -26,7 +26,8 @@ from uuid import UUID
 import psycopg
 from jsonschema import Draft202012Validator
 
-from dv_api.config import LlmConfig
+from dv_api.config import Config, LlmConfig
+from dv_api.usage import price_tokens, record_usage
 
 from .model import ModelCallError, ModelClient, ModelRequest
 
@@ -34,9 +35,6 @@ log = logging.getLogger(__name__)
 
 Label = Literal["new_decision", "revision", "cancellation", "not_decision"]
 DropReason = Literal["not_json", "off_schema", "target_not_candidate", "stopped"]
-
-_MTOK = Decimal(1_000_000)
-_MICRO_USD = Decimal("0.000001")  # usage_ledger.cost_usd is numeric(10, 6)
 
 SYSTEM_PROMPT = """\
 Classify one chat message from a company's decision log.
@@ -136,12 +134,7 @@ def build_user_turn(message_text: str, candidates: Sequence[CandidateLike]) -> s
 
 def cost_usd(llm: LlmConfig, model: str, tokens_in: int, tokens_out: int) -> Decimal:
     """Cost from ``llm.prices_usd_per_mtok``; config loading guarantees the model has a price."""
-    price = llm.prices_usd_per_mtok[model]
-    raw = (
-        Decimal(tokens_in) * Decimal(str(price.input))
-        + Decimal(tokens_out) * Decimal(str(price.output))
-    ) / _MTOK
-    return raw.quantize(_MICRO_USD, rounding=ROUND_HALF_UP)
+    return price_tokens(llm, model, tokens_in, tokens_out)
 
 
 def classify(
@@ -229,67 +222,47 @@ def _parse(text: str) -> object:
         raise ValueError(f"not JSON ({exc.msg} at char {exc.pos})") from None
 
 
-def record_classifier_usage(
-    conn: psycopg.Connection,
-    *,
-    sandbox_id: UUID,
-    message_id: UUID | None,
-    tokens_in: int,
-    tokens_out: int,
-    cost: Decimal,
-    counted: bool,
-) -> None:
-    """One ``usage_ledger`` row of kind ``classify``. The session is the sandbox's, if any.
-
-    Writes in the caller's transaction; the caller commits.
-    """
-    conn.execute(
-        "INSERT INTO usage_ledger"
-        " (sandbox_id, session_id, message_id, kind, tokens_in, tokens_out, cost_usd, counted)"
-        " VALUES (%s, (SELECT session_id FROM sessions WHERE sandbox_id = %s), %s,"
-        " 'classify', %s, %s, %s, %s)",
-        (sandbox_id, sandbox_id, message_id, tokens_in, tokens_out, cost, counted),
-    )
-
-
 def classify_and_record(
     conn: psycopg.Connection,
     message_text: str,
     candidates: Sequence[CandidateLike],
     *,
     client: ModelClient,
-    llm: LlmConfig,
+    config: Config,
     sandbox_id: UUID,
     message_id: UUID | None,
-    count_failed_attempts: bool = False,
+    transaction_id: UUID | None = None,
 ) -> ClassifierResult:
-    """``classify`` plus its ledger row, in the caller's transaction (the caller commits).
+    """``classify`` plus its ledger row (``dv_api.usage.record_usage``, kind ``classify``), in the
+    caller's transaction (the caller commits).
 
     A call that returned a reply is counted, even when the reply was dropped: the tokens were
-    spent (scenario S13). A call that produced no reply writes a zero-token row with
-    ``counted = count_failed_attempts`` (``budget.count_failed_attempts``) and re-raises
-    ``ModelCallError``; the caller should commit that row before its failure handling.
+    spent (scenario S13). A call that produced no reply writes a zero-token failed row (counted
+    only if ``budget.count_failed_attempts``) and re-raises ``ModelCallError``; the caller should
+    commit that row before its failure handling. A counted row emits ``usage.updated``.
     """
     try:
-        result = classify(message_text, candidates, client=client, llm=llm)
+        result = classify(message_text, candidates, client=client, llm=config.llm)
     except ModelCallError:
-        record_classifier_usage(
+        record_usage(
             conn,
+            config,
+            kind="classify",
             sandbox_id=sandbox_id,
             message_id=message_id,
-            tokens_in=0,
-            tokens_out=0,
-            cost=Decimal(0),
-            counted=count_failed_attempts,
+            failed=True,
+            transaction_id=transaction_id,
         )
         raise
-    record_classifier_usage(
+    record_usage(
         conn,
+        config,
+        kind="classify",
         sandbox_id=sandbox_id,
         message_id=message_id,
         tokens_in=result.tokens_in,
         tokens_out=result.tokens_out,
-        cost=result.cost_usd,
-        counted=True,
+        cost_usd=result.cost_usd,
+        transaction_id=transaction_id,
     )
     return result

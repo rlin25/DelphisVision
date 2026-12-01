@@ -61,7 +61,7 @@ def test_s13_garbage_classifier_output(
             text,
             found.candidates,
             client=client,
-            llm=CONFIG.llm,
+            config=CONFIG,
             sandbox_id=sandbox,
             message_id=row[0],
         )

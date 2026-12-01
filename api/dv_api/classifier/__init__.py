@@ -11,7 +11,6 @@ from .classify import (
     classify,
     classify_and_record,
     cost_usd,
-    record_classifier_usage,
 )
 from .model import (
     API_KEY_ENV,
@@ -41,5 +40,4 @@ __all__ = [
     "classify",
     "classify_and_record",
     "cost_usd",
-    "record_classifier_usage",
 ]

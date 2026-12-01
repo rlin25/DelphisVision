@@ -41,6 +41,7 @@ from dv_api.config import Config
 from dv_api.db import connect
 from dv_api.enqueue import Enqueuer, enqueue_process_message
 from dv_api.messages import Ingested, MessageIn, insert_message
+from dv_api.usage import global_state
 
 log = logging.getLogger(__name__)
 
@@ -194,6 +195,11 @@ def _store(msg: MessageIn, config: Config) -> Ingested | None:
                 "slack: owner sandbox %r is not provisioned (run make reset-live); message dropped",
                 owner_bank_id(config),
             )
+            return None
+        if global_state(conn, config.budget) == "at_capacity":
+            # ghost-state-machine.md section 1 step 3 covers Slack events too: the daily cap
+            # refuses new messages. The chat reply is the review prompt poster's (DV-045).
+            log.warning("slack: demo is at capacity for today; message %s dropped", msg.slack_ts)
             return None
         return insert_message(conn, sandbox_id, msg, config.sandbox.idle_ttl_seconds)
 
