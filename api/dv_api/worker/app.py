@@ -4,7 +4,7 @@ Kept free of task code so the API can import it to send tasks by name
 (:func:`dv_api.enqueue.enqueue_process_message`) without loading the worker. The worker process
 loads the tasks through ``include``.
 
-Run a worker (with the embedded beat that schedules the stale-message sweep)::
+Run a worker (with the embedded beat that schedules the stale-message and ghost expiry sweeps)::
 
     celery -A dv_api.worker worker --beat --loglevel=INFO
 
@@ -27,6 +27,11 @@ TASK_TIME_LIMIT_SECONDS = 75
 SWEEP_TASK_NAME = "dv.sweep_stale_messages"
 SWEEP_INTERVAL_SECONDS = 30.0
 QUEUED_GRACE_SECONDS = 60.0
+
+# The ghost expiry sweep (DV-042, ghost-state-machine.md section 5): every
+# review.expire_sweep_seconds of contracts/config.yaml (a test keeps the two equal).
+EXPIRE_TASK_NAME = "dv.expire_ghosts"
+EXPIRE_INTERVAL_SECONDS = 15.0
 
 QUEUE = "dv"
 
@@ -55,7 +60,8 @@ def make_app(broker_url: str | None = None) -> Celery:
         task_time_limit=TASK_TIME_LIMIT_SECONDS,
         timezone="UTC",
         beat_schedule={
-            "sweep-stale-messages": {"task": SWEEP_TASK_NAME, "schedule": SWEEP_INTERVAL_SECONDS}
+            "sweep-stale-messages": {"task": SWEEP_TASK_NAME, "schedule": SWEEP_INTERVAL_SECONDS},
+            "expire-ghosts": {"task": EXPIRE_TASK_NAME, "schedule": EXPIRE_INTERVAL_SECONDS},
         },
     )
     return app

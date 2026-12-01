@@ -8,10 +8,13 @@ from dv_api.classifier import AnthropicModelClient
 from dv_api.config import load_config
 from dv_api.db import connect
 from dv_api.enqueue import enqueue_process_message
+from dv_api.ghost_lifecycle import expire_ghosts
 from dv_api.memory import memory_from_config
 from dv_api.outbox import redis_client
+from dv_api.outbox import sweep as publish_outbox
 
 from .app import (
+    EXPIRE_TASK_NAME,
     QUEUED_GRACE_SECONDS,
     SWEEP_TASK_NAME,
     TASK_TIME_LIMIT_SECONDS,
@@ -60,3 +63,19 @@ def sweep_stale_messages() -> int:
             processing_after_seconds=QUEUED_GRACE_SECONDS + 2 * TASK_TIME_LIMIT_SECONDS,
         )
     return len(result.requeued)
+
+
+@celery_app.task(name=EXPIRE_TASK_NAME)
+def expire_ghosts_task() -> int:
+    """``dv.expire_ghosts``: expire overdue pending ghosts, then publish their events.
+
+    The publish is best effort: rows it misses stay unpublished for the outbox sweeper.
+    """
+    with connect() as conn:
+        expired = expire_ghosts(conn)
+        if expired:
+            try:
+                publish_outbox(conn, redis_client())
+            except Exception:
+                log.exception("expire_ghosts: publish failed; the outbox sweeper retries")
+    return expired
