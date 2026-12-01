@@ -162,13 +162,26 @@ def _all_active(
 def _record_memory_state(
     conn: psycopg.Connection, sandbox_id: UUID, state: MemoryState, transaction_id: UUID
 ) -> None:
-    """Write ``system.degraded`` if the state differs from the last one this sandbox was told."""
+    record_component_state(conn, sandbox_id, "memory_layer", state, transaction_id)
+
+
+def record_component_state(
+    conn: psycopg.Connection,
+    sandbox_id: UUID,
+    component: Literal["memory_layer", "model_provider", "queue"],
+    state: MemoryState,
+    transaction_id: UUID,
+) -> None:
+    """Write ``system.degraded`` if the state differs from the last one this sandbox was told.
+
+    Runs in the caller's transaction. A sandbox never told anything is taken as ``ok``.
+    """
     row = conn.execute(
         "SELECT payload->>'state' FROM event_log"
         " WHERE sandbox_id = %s AND type = 'system.degraded'"
-        " AND payload->>'component' = 'memory_layer'"
+        " AND payload->>'component' = %s"
         " ORDER BY seq DESC LIMIT 1",
-        (sandbox_id,),
+        (sandbox_id, component),
     ).fetchone()
     if state != (row[0] if row else "ok"):
         write_event(
@@ -177,5 +190,5 @@ def _record_memory_state(
             "system.degraded",
             transaction_id=transaction_id,
             origin="system",
-            payload={"component": "memory_layer", "state": state},
+            payload={"component": component, "state": state},
         )

@@ -18,6 +18,7 @@ export type ReviewIn = Schemas["ReviewIn"];
 export type ReviewResult = Schemas["ReviewResult"];
 export type ReviewAction = ReviewIn["action"];
 export type Usage = Schemas["Usage"];
+export type Health = Schemas["Health"];
 
 /** Next.js basePath (next.config.ts) and the API mount under it (openapi.yaml servers). */
 export const BASE_PATH = "/delphisvision";
@@ -95,6 +96,10 @@ export function createApiClient({ baseUrl = API_BASE, fetch: f = fetch }: ApiCli
     startSession: (signal?: AbortSignal) => request<SessionInfo>("POST", "/session", signal),
     /** GET /graph: full snapshot of the sandbox graph. 404 means no active session. */
     getGraph: (signal?: AbortSignal) => request<GraphSnapshot>("GET", "/graph", signal),
+    /** GET /usage: the visitor's meter. 404 means no active session. */
+    getUsage: (signal?: AbortSignal) => request<Usage>("GET", "/usage", signal),
+    /** GET /health: the health panel's data (always 200). */
+    getHealth: (signal?: AbortSignal) => request<Health>("GET", "/health", signal),
     /** GET /decisions/{id}: one decision with versions, evidence, people and relations. */
     getDecision: (decisionId: string, signal?: AbortSignal) =>
       request<DecisionDetail>("GET", `/decisions/${encodeURIComponent(decisionId)}`, signal),

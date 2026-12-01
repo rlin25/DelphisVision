@@ -11,6 +11,7 @@ A live decision observatory. When someone in Slack says "actually, let's push th
 - Competing revisions to the same decision show side by side and a human picks the winner.
 - Selecting any decision opens a synchronized timeline, evidence with confidence, people, and the chain of later decisions that superseded it.
 - Works with real Slack (one channel, approval buttons in the channel) or the built-in simulated chat.
+- The full interaction is a desktop experience (900 px and wider). Narrower screens get a read-only graph, the selected decision in a bottom sheet and the chat as a full-screen layer.
 
 ## Architecture
 Message source (Slack or sim chat) goes to FastAPI ingest, then Celery workers (recall, one classifier call, review routing), then Postgres for the graph and Hindsight for retained memory. Events go to a per-visitor Redis stream and reach the browser by server-sent events. Next.js renders the graph with React Flow and ELK.

@@ -5,6 +5,7 @@ import os
 from dv_api.config import HindsightConfig
 
 from .hindsight import HindsightMemoryLayer
+from .metrics import InstrumentedMemoryLayer
 from .protocol import MemoryLayer
 
 # How long `clone_bank` follows a clone. Longer than any caller waits for one: a caller that gives
@@ -13,7 +14,8 @@ CLONE_SETTLE_SECONDS = 60.0
 
 
 def memory_from_config(config: HindsightConfig) -> MemoryLayer:
-    return HindsightMemoryLayer(
+    """The Hindsight adapter, timed for the health panel (``metrics``)."""
+    adapter = HindsightMemoryLayer(
         config.base_url,
         api_key=os.environ.get("HINDSIGHT_API_KEY") or None,
         timeout_seconds=config.timeout_seconds,
@@ -24,3 +26,4 @@ def memory_from_config(config: HindsightConfig) -> MemoryLayer:
         clone_include_history=config.clone.include_history,
         clone_timeout_seconds=CLONE_SETTLE_SECONDS,
     )
+    return InstrumentedMemoryLayer(adapter)
