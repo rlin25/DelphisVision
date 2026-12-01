@@ -28,6 +28,10 @@ SWEEP_TASK_NAME = "dv.sweep_stale_messages"
 SWEEP_INTERVAL_SECONDS = 30.0
 QUEUED_GRACE_SECONDS = 60.0
 
+# Slack review prompts (DV-045): dv_api.slack_prompts.SWEEP_TASK_NAME / SYNC_INTERVAL_SECONDS.
+SLACK_PROMPT_SWEEP_TASK_NAME = "dv.slack_sync_prompts"
+SLACK_PROMPT_SWEEP_SECONDS = 5.0
+
 QUEUE = "dv"
 
 
@@ -55,7 +59,11 @@ def make_app(broker_url: str | None = None) -> Celery:
         task_time_limit=TASK_TIME_LIMIT_SECONDS,
         timezone="UTC",
         beat_schedule={
-            "sweep-stale-messages": {"task": SWEEP_TASK_NAME, "schedule": SWEEP_INTERVAL_SECONDS}
+            "sweep-stale-messages": {"task": SWEEP_TASK_NAME, "schedule": SWEEP_INTERVAL_SECONDS},
+            "sync-slack-prompts": {
+                "task": SLACK_PROMPT_SWEEP_TASK_NAME,
+                "schedule": SLACK_PROMPT_SWEEP_SECONDS,
+            },
         },
     )
     return app

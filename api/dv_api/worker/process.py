@@ -156,6 +156,9 @@ class WorkerDeps:
     propose_ghost: GhostHook | None = None
     # Called after commit with each new ghost ID when ``adversary.enabled`` (step h).
     enqueue_adversary: Callable[[str], None] | None = None
+    # Called after commit with each new ghost ID of a Slack message: posts its review prompt
+    # (``dv.slack_sync_prompt``, DV-045). The prompt sweep covers a failed enqueue.
+    enqueue_slack_prompt: Callable[[str], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -200,6 +203,11 @@ def process_message(conn: psycopg.Connection, message_id: UUID, deps: WorkerDeps
             deps.enqueue_adversary(outcome.ghost_id)  # step h, after commit
         except Exception:
             log.exception("process_message: adversary enqueue failed for %s", outcome.ghost_id)
+    if outcome.ghost_id is not None and deps.enqueue_slack_prompt and message.source == "slack":
+        try:
+            deps.enqueue_slack_prompt(outcome.ghost_id)
+        except Exception:
+            log.exception("process_message: Slack prompt enqueue failed for %s", outcome.ghost_id)
     return outcome
 
 

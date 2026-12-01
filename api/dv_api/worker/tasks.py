@@ -10,9 +10,11 @@ from dv_api.db import connect
 from dv_api.enqueue import enqueue_process_message
 from dv_api.memory import memory_from_config
 from dv_api.outbox import redis_client
+from dv_api.slack_prompts import SYNC_TASK_NAME, client_from_config, sync_owner_sandbox, sync_prompt
 
 from .app import (
     QUEUED_GRACE_SECONDS,
+    SLACK_PROMPT_SWEEP_TASK_NAME,
     SWEEP_TASK_NAME,
     TASK_TIME_LIMIT_SECONDS,
     celery_app,
@@ -27,6 +29,10 @@ def _enqueue_adversary(ghost_id: str) -> None:
     celery_app.send_task(ADVERSARY_TASK_NAME, args=[ghost_id])
 
 
+def _enqueue_slack_prompt(ghost_id: str) -> None:
+    celery_app.send_task(SYNC_TASK_NAME, args=[ghost_id])
+
+
 @cache
 def worker_deps() -> WorkerDeps:
     """Built once per worker process from the runtime config. Tests replace this."""
@@ -37,6 +43,7 @@ def worker_deps() -> WorkerDeps:
         client=AnthropicModelClient(config.llm),
         redis=redis_client(),
         enqueue_adversary=_enqueue_adversary,
+        enqueue_slack_prompt=_enqueue_slack_prompt,
     )
 
 
@@ -60,3 +67,26 @@ def sweep_stale_messages() -> int:
             processing_after_seconds=QUEUED_GRACE_SECONDS + 2 * TASK_TIME_LIMIT_SECONDS,
         )
     return len(result.requeued)
+
+
+@celery_app.task(name=SYNC_TASK_NAME)
+def slack_sync_prompt_task(ghost_id: str) -> str:
+    """``dv.slack_sync_prompt(ghost_id)``: post or ``chat.update`` one ghost's review prompt."""
+    deps = worker_deps()
+    slack = client_from_config(deps.config)
+    if slack is None or deps.redis is None:
+        return "skipped"
+    with connect(autocommit=True) as conn:
+        return sync_prompt(conn, deps.redis, slack, deps.config, ghost_id)
+
+
+@celery_app.task(name=SLACK_PROMPT_SWEEP_TASK_NAME)
+def slack_sync_prompts_task() -> int:
+    """``dv.slack_sync_prompts``: reconcile every open or recently resolved owner-sandbox prompt."""
+    deps = worker_deps()
+    slack = client_from_config(deps.config)
+    if slack is None or deps.redis is None:
+        return 0
+    with connect(autocommit=True) as conn:
+        results = sync_owner_sandbox(conn, deps.redis, slack, deps.config)
+    return sum(1 for r in results.values() if r in ("posted", "updated"))

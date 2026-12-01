@@ -12,8 +12,9 @@ when something measures it today:
 * ``memory_layer``: ``MemoryLayer.ready()``. ``slow`` when it answers after
   ``classifier.candidates.recall_timeout_seconds`` (recall would have fallen back by then) or not
   within ``PROBE_TIMEOUT_SECONDS``; ``down`` when it says it is not ready.
-* ``slack``: ``disabled`` when ``slack.enabled`` is false; left out otherwise until the adapter
-  reports its own state.
+* ``slack``: ``disabled`` when ``slack.enabled`` is false; ``degraded`` when a review prompt post or
+  update failed in the last ten minutes (``dv_api.slack_prompts``, "Slack prompt failed"); left out
+  otherwise.
 
 ``model_provider`` and ``last_synthetic_*`` have no source yet and are left out. The endpoint always
 answers 200: it reports the outage rather than being one.
@@ -35,6 +36,7 @@ from pydantic import BaseModel
 from dv_api.config import Config
 from dv_api.db import connect
 from dv_api.memory import MemoryLayer
+from dv_api.slack_prompts import FAILURE_FLAG_KEY as SLACK_PROMPT_FAILED_KEY
 
 log = logging.getLogger(__name__)
 
@@ -123,4 +125,16 @@ async def get_health(request: Request) -> Health:
     )
     if not config.slack.enabled:
         health.slack = "disabled"
+    elif redis_up and await slack_prompt_failed(getattr(state, "redis", None)):
+        health.slack = "degraded"
     return health
+
+
+async def slack_prompt_failed(r: aioredis.Redis | None) -> bool:
+    if r is None:
+        return False
+    try:
+        async with asyncio.timeout(PROBE_TIMEOUT_SECONDS):
+            return bool(await r.exists(SLACK_PROMPT_FAILED_KEY))
+    except (redis.RedisError, OSError, TimeoutError):
+        return False
