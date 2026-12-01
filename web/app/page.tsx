@@ -4,7 +4,7 @@ import { DecisionDrawer } from "../components/panels/DecisionDrawer";
 import { NewVersionBadge } from "../components/panels/NewVersionBadge";
 import { TimelinePanel } from "../components/panels/TimelinePanel";
 import { Workspace } from "../components/panels/Workspace";
-import styles from "./page.module.css";
+import { AppHeader, StatusBadge } from "../components/shell/AppHeader";
 
 // Rendered per request so the API status is live, not frozen at build time.
 export const dynamic = "force-dynamic";
@@ -31,16 +31,9 @@ async function apiStatus(): Promise<{ ok: boolean; label: string }> {
 export default async function Home() {
   const api = await apiStatus();
   return (
-    <div className={styles.shell}>
-      <header className={styles.header}>
-        <h1 className={styles.wordmark}>Delphi&apos;s Vision</h1>
-        <span className={styles.sub}>Tidewell · six months of decisions</span>
-        <span className={styles.spacer} />
-        <span className={styles.sub}>
-          API: <span className={api.ok ? styles.ok : styles.down}>{api.label}</span>
-        </span>
-      </header>
-      <main className={styles.stage}>
+    <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+      <AppHeader status={<StatusBadge name="API" ok={api.ok} label={api.label} />} />
+      <main className="min-h-0">
         <Workspace
           chat={<ChatPanel />}
           graph={<GraphPanel />}
