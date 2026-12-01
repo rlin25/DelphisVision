@@ -1,3 +1,4 @@
+import { ChatPanel } from "../components/chat/ChatPanel";
 import { GraphPanel } from "../components/graph/GraphPanel";
 import styles from "./page.module.css";
 
@@ -36,6 +37,9 @@ export default async function Home() {
         </span>
       </header>
       <main className={styles.stage}>
+        <aside className={styles.chat}>
+          <ChatPanel />
+        </aside>
         <GraphPanel />
       </main>
     </div>

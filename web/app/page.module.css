@@ -32,6 +32,14 @@
 
 .stage {
   min-height: 0;
+  display: grid;
+  grid-template-columns: 18.75rem minmax(0, 1fr);
+}
+
+/* Left column, 300 (DESIGN-BRIEF "Layout"). */
+.chat {
+  min-height: 0;
+  border-right: thin solid var(--dv-line-soft);
 }
 
 /* Status pairs a shape cue (the text) with color, never color alone. */
