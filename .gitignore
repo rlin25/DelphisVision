@@ -16,3 +16,4 @@ tools/linear-map.json
 
 # Load test reports (make loadtest)
 loadtest-report*.md
+backups/
