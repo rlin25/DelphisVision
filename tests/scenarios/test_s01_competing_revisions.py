@@ -34,6 +34,7 @@ from dv_api.db.migrate import migrate
 from dv_api.graph import graph_snapshot
 from dv_api.memory import InMemoryMemoryLayer
 from dv_api.outbox import _envelope
+from dv_api.review import approve_ghost
 from dv_api.seed import load_moment, load_seed
 from dv_api.worker.process import WorkerDeps, process_message
 
@@ -179,7 +180,72 @@ def test_s01_competing_ghosts_proposed(conn: psycopg.Connection) -> None:
     ).fetchone() == (3,)
 
 
-@pytest.mark.skip(reason="approve half (step 4) lands with DV-041; steps 1 to 3 run above")
 def test_s01_competing_revisions(conn: psycopg.Connection) -> None:
-    propose_competing(conn)
-    raise NotImplementedError
+    """Step 4: approving A revises D-004 to version 4; B loses and stays in history."""
+    p = propose_competing(conn)
+    before = events(conn, p.sandbox_id)[-1]["version_counter"]
+    txn = uuid4()
+    conn.commit()  # approve runs its own transaction
+
+    outcome = approve_ghost(conn, p.sandbox_id, p.ghost_a, transaction_id=txn, actor_id="visitor")
+
+    assert (outcome.result, outcome.decision_id, outcome.version) == ("applied", "D-004", 4)
+    assert outcome.http_status == 200
+    assert conn.execute(
+        "SELECT current_version, status::text FROM decisions"
+        " WHERE sandbox_id = %s AND decision_id = 'D-004'",
+        (p.sandbox_id,),
+    ).fetchone() == (4, "active")
+    version = conn.execute(
+        "SELECT kind::text, text, ghost_id, source_message_id, author_id, source_quote"
+        " FROM decision_versions WHERE sandbox_id = %s AND decision_id = 'D-004' AND version = 4",
+        (p.sandbox_id,),
+    ).fetchone()
+    assert version == ("revised", STATEMENT_A, p.ghost_a, p.message_a, "P-02", TEXT_A)
+    assert conn.execute(
+        "SELECT status::text FROM decision_evidence"
+        " WHERE sandbox_id = %s AND decision_id = 'D-004' AND version = 4",
+        (p.sandbox_id,),
+    ).fetchone() == ("gathering",)
+
+    # History still shows B as a lost proposal: the row stays, resolved by the system.
+    rows = conn.execute(
+        "SELECT ghost_id, status::text, resolved_by, resolved_at IS NOT NULL FROM ghosts"
+        " WHERE sandbox_id = %s ORDER BY created_at",
+        (p.sandbox_id,),
+    ).fetchall()
+    assert rows == [
+        (p.ghost_a, "approved", "visitor", True),
+        (p.ghost_b, "lost_to_competing", "system", True),
+    ]
+
+    # decision.revised first, then ghost.rejected (lost_to_competing) for B; nothing else.
+    new = [e for e in events(conn, p.sandbox_id) if e["version_counter"] > before]
+    assert [e["type"] for e in new] == ["decision.revised", "ghost.rejected"]
+    revised, rejected = new
+    assert revised["payload"] == {
+        "decision_id": "D-004",
+        "version": 4,
+        "previous_version": 3,
+        "text": STATEMENT_A,
+        "ghost_id": p.ghost_a,
+        "confidence": pytest.approx(0.82),
+        "source_message_id": str(p.message_a),
+    }
+    assert rejected["payload"] == {"ghost_id": p.ghost_b, "reason": "lost_to_competing"}
+    for e in new:  # the visitor's own approval: the UI jumps to the new version
+        assert e["transaction_id"] == str(txn)
+        assert (e["origin"], e["caused_by_visitor"]) == ("external", True)
+
+    # The graph shows version 4 and no pending ghost.
+    snapshot = graph_snapshot(conn, p.sandbox_id)
+    assert snapshot.ghosts == []
+    assert [v.version for v in snapshot.versions if v.decision_id == "D-004"] == [1, 2, 3, 4]
+
+    # Approving B now is a 409 that reports why; a repeat of A's transaction returns A's result.
+    conn.commit()
+    late = approve_ghost(conn, p.sandbox_id, p.ghost_b, transaction_id=uuid4(), actor_id="x")
+    assert (late.result, late.http_status) == ("lost_to_competing", 409)
+    conn.commit()
+    again = approve_ghost(conn, p.sandbox_id, p.ghost_a, transaction_id=txn, actor_id="visitor")
+    assert again.duplicate and again.body() == outcome.body()
