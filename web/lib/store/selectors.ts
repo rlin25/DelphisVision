@@ -66,7 +66,7 @@ export function selectVersionsOf(s: GraphState, decisionId: string | null | unde
   return (decisionId && s.versions[decisionId]) || NO_VERSIONS;
 }
 
-/** True when a version newer than the one on screen arrived for the selected decision. */
+/** True when a new version arrived while the selection stayed put (the badge is showing). */
 export function selectHasNewVersion(s: GraphState): boolean {
   return s.newVersionAvailable !== null;
 }

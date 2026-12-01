@@ -1,0 +1,62 @@
+# Production entry point (DV-080). Caddy is the only container that publishes ports (80, 443).
+# Routing per DEPLOY.md: the app lives only under /delphisvision, the API under /delphisvision/api,
+# and `/` serves the static portfolio. The API serves its routes at the full /delphisvision/api/...
+# path, so the prefix is forwarded untouched (`handle`, never `handle_path`).
+#
+# DV_DOMAIN and ACME_EMAIL come from the server-side .env through compose.prod.yaml.
+# Check it with: make prod-caddy-validate
+{
+	email {$ACME_EMAIL}
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			# No write timeout: SSE responses stay open for as long as the visitor watches.
+			idle 5m
+		}
+	}
+}
+
+www.{$DV_DOMAIN:richardslin.com} {
+	redir https://{$DV_DOMAIN:richardslin.com}{uri} permanent
+}
+
+{$DV_DOMAIN:richardslin.com} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# FastAPI: REST, Slack request URLs and the SSE stream (/delphisvision/api/v1/.../events).
+	# No `encode` here, so event streams are never compressed or buffered.
+	handle /delphisvision/api/* {
+		reverse_proxy api:8000 {
+			# Flush every write immediately: server-sent events must reach the browser unbuffered.
+			flush_interval -1
+			# Long-lived streams: no response timeout; keep open streams alive across a config reload.
+			transport http {
+				dial_timeout 5s
+				read_timeout 0
+				write_timeout 0
+			}
+			stream_close_delay 5m
+		}
+	}
+
+	# Next.js with basePath /delphisvision (it compresses its own responses).
+	@app path /delphisvision /delphisvision/*
+	handle @app {
+		reverse_proxy web:3000 {
+			flush_interval -1
+		}
+	}
+
+	# Everything else: the static portfolio.
+	handle {
+		root * /srv/portfolio
+		encode zstd gzip
+		file_server
+	}
+}

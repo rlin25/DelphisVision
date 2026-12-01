@@ -2,7 +2,10 @@
 
 import logging
 from functools import cache
+from typing import Any
 from uuid import UUID
+
+from celery import signals
 
 from dv_api.adversary import challenge_ghost
 from dv_api.classifier import AnthropicModelClient
@@ -15,8 +18,10 @@ from dv_api.outbox import redis_client
 from .app import (
     QUEUED_GRACE_SECONDS,
     SWEEP_TASK_NAME,
-    TASK_TIME_LIMIT_SECONDS,
+    apply_time_limits,
     celery_app,
+    processing_abandoned_after_seconds,
+    task_time_limits,
 )
 from .process import ADVERSARY_TASK_NAME, PROCESS_TASK_NAME, WorkerDeps, process_message
 from .sweep import requeue_stale
@@ -39,6 +44,16 @@ def worker_deps() -> WorkerDeps:
         redis=redis_client(),
         enqueue_adversary=_enqueue_adversary,
     )
+
+
+@signals.celeryd_init.connect
+def configure_worker(**_: Any) -> None:  # noqa: ANN401 - Celery signal kwargs
+    """Before the worker starts: time limits from the loaded config (DV-074)."""
+    limits = task_time_limits(worker_deps().config)
+    apply_time_limits(celery_app, limits)
+    process_message_task.soft_time_limit = limits.soft
+    process_message_task.time_limit = limits.hard
+    log.info("worker: dv.process_message limits soft %ss, hard %ss", limits.soft, limits.hard)
 
 
 @celery_app.task(name=PROCESS_TASK_NAME)
@@ -70,6 +85,8 @@ def sweep_stale_messages() -> int:
             conn,
             enqueue_process_message,
             queued_after_seconds=QUEUED_GRACE_SECONDS,
-            processing_after_seconds=QUEUED_GRACE_SECONDS + 2 * TASK_TIME_LIMIT_SECONDS,
+            processing_after_seconds=processing_abandoned_after_seconds(
+                task_time_limits(worker_deps().config)
+            ),
         )
     return len(result.requeued)
