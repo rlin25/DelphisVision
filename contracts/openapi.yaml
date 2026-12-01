@@ -407,6 +407,10 @@ components:
               history:
                 type: array
                 items: { type: object }
+              observation:
+                type: string
+                nullable: true
+                description: "Hindsight's current belief: the consolidated observation text, once evidence is ready. Null until then, and when Hindsight has none."
         people:
           type: array
           items:
