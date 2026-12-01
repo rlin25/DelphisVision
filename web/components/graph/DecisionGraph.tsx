@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ReactFlow, type Edge as FlowEdge, type Node as FlowNode } from "@xyflow/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactFlow, useReactFlow, type Edge as FlowEdge, type Node as FlowNode, type NodeMouseHandler } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import type { GraphSnapshot } from "../../lib/api/client";
-import { layoutGraph, type GraphLayout } from "./layout";
+import { layoutGraph, versionNodeId, type GraphLayout, type VersionNodeData } from "./layout";
 import { nodeTypes } from "./nodes";
 
 function toFlow(layout: GraphLayout): { nodes: FlowNode[]; edges: FlowEdge[] } {
@@ -44,8 +44,54 @@ function toFlow(layout: GraphLayout): { nodes: FlowNode[]; edges: FlowEdge[] } {
   return { nodes: [...background, ...versions], edges };
 }
 
-/** The decision graph: one node per version, version chains left to right, cross edges. */
-export function DecisionGraph({ snapshot }: { snapshot: GraphSnapshot }) {
+export interface GraphSelection {
+  decisionId: string;
+  version: number;
+}
+
+export interface GraphFocus extends GraphSelection {
+  /** Grows with every request, so the same node can be focused again. */
+  seq: number;
+}
+
+/** Duration of a token like `--dv-t-reroute` in ms (0 under prefers-reduced-motion). */
+function tokenMs(name: string): number {
+  if (typeof window === "undefined") return 0;
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const n = parseFloat(raw);
+  return Number.isFinite(n) ? (raw.endsWith("ms") ? n : n * 1000) : 0;
+}
+
+/** Pans and zooms to the focused version once its node exists (layout runs async after events). */
+function FocusView({ focus, nodes }: { focus: GraphFocus | null; nodes: FlowNode[] }) {
+  const { fitView } = useReactFlow();
+  const done = useRef(0);
+  useEffect(() => {
+    if (!focus || focus.seq <= done.current) return;
+    const id = versionNodeId(focus.decisionId, focus.version);
+    if (!nodes.some((n) => n.id === id)) return;
+    done.current = focus.seq;
+    void fitView({ nodes: [{ id }], duration: tokenMs("--dv-t-reroute"), maxZoom: 1, padding: 0.6 });
+  }, [focus, nodes, fitView]);
+  return null;
+}
+
+/**
+ * The decision graph: one node per version, version chains left to right, cross edges.
+ * `selection` marks the selected version node; clicking a version node calls `onSelectVersion`;
+ * a new `focus` moves the view to that version.
+ */
+export function DecisionGraph({
+  snapshot,
+  selection = null,
+  onSelectVersion,
+  focus = null,
+}: {
+  snapshot: GraphSnapshot;
+  selection?: GraphSelection | null;
+  focus?: GraphFocus | null;
+  onSelectVersion?: (decisionId: string, version: number) => void;
+}) {
   const [flow, setFlow] = useState<{ nodes: FlowNode[]; edges: FlowEdge[] } | null>(null);
 
   useEffect(() => {
@@ -56,13 +102,30 @@ export function DecisionGraph({ snapshot }: { snapshot: GraphSnapshot }) {
     };
   }, [snapshot]);
 
+  // Selection is applied on top of the laid-out nodes, so selecting never re-runs ELK.
+  const selectedId = selection ? versionNodeId(selection.decisionId, selection.version) : null;
+  const nodes = useMemo(
+    () => flow?.nodes.map((n) => (n.type === "version" ? { ...n, selected: n.id === selectedId } : n)) ?? [],
+    [flow, selectedId],
+  );
+
+  const onNodeClick = useCallback<NodeMouseHandler>(
+    (_event, node) => {
+      if (node.type !== "version" || !onSelectVersion) return;
+      const data = node.data as VersionNodeData;
+      onSelectVersion(data.decision.decision_id, data.version.version);
+    },
+    [onSelectVersion],
+  );
+
   if (!flow) return <div className="dv-graph dv-graph--loading">Laying out the graph…</div>;
   return (
     <div className="dv-graph" data-testid="decision-graph">
       <ReactFlow
-        nodes={flow.nodes}
+        nodes={nodes}
         edges={flow.edges}
         nodeTypes={nodeTypes}
+        onNodeClick={onNodeClick}
         colorMode="dark"
         fitView
         fitViewOptions={{ padding: 0.04 }}
@@ -72,7 +135,9 @@ export function DecisionGraph({ snapshot }: { snapshot: GraphSnapshot }) {
         nodesConnectable={false}
         edgesFocusable={false}
         proOptions={{ hideAttribution: false }}
-      />
+      >
+        <FocusView focus={focus} nodes={nodes} />
+      </ReactFlow>
     </div>
   );
 }
