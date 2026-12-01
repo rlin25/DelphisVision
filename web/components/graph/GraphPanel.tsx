@@ -6,7 +6,10 @@ import { useGraphActions, useGraphConnection, useGraphError, useGraphSnapshot, u
 import { DecisionGraph } from "./DecisionGraph";
 import "./graph.css";
 
-/** NEXT_PUBLIC_DV_FIXTURE=1 (at build time) renders the static seed snapshot without the API. */
+/**
+ * NEXT_PUBLIC_DV_FIXTURE=1 (at build time) renders a static snapshot without the API: the seed,
+ * or with `?fixture=ghosts` the seed plus pending ghosts of every kind (tools/graph_fixture.py).
+ */
 export const USE_FIXTURE = process.env.NEXT_PUBLIC_DV_FIXTURE === "1";
 
 /** The fixture snapshot in fixture mode (undefined while it loads), null in live mode. */
@@ -15,7 +18,9 @@ function useFixture(): GraphSnapshot | null | undefined {
   useEffect(() => {
     if (!USE_FIXTURE) return;
     let live = true;
-    import("../../fixtures/graph.seed.json").then((m) => live && setFixture(m.default as GraphSnapshot));
+    const wantsGhosts = new URLSearchParams(window.location.search).get("fixture") === "ghosts";
+    const load = wantsGhosts ? import("../../fixtures/graph.ghosts.json") : import("../../fixtures/graph.seed.json");
+    load.then((m) => live && setFixture(m.default as GraphSnapshot));
     return () => {
       live = false;
     };

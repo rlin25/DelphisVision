@@ -46,27 +46,3 @@
     grid-template-columns: 15rem minmax(0, 1fr) 18.75rem;
   }
 }
-
-.chatSlot {
-  padding: var(--dv-s4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--dv-s3);
-}
-
-.slotHeading {
-  font-size: var(--dv-text-xs);
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--dv-text-3);
-}
-
-.slotNote {
-  margin: 0;
-  padding: var(--dv-s3);
-  border: thin dashed var(--dv-line);
-  border-radius: var(--dv-radius);
-  color: var(--dv-text-2);
-  font-size: var(--dv-text-sm);
-}

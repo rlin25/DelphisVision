@@ -12,6 +12,12 @@ export type Team = Schemas["Team"];
 export type SessionInfo = Schemas["SessionInfo"];
 export type DecisionDetail = Schemas["DecisionDetail"];
 export type ApiErrorBody = Schemas["Error"];
+export type MessageIn = Schemas["MessageIn"];
+export type MessageAccepted = Schemas["MessageAccepted"];
+export type ReviewIn = Schemas["ReviewIn"];
+export type ReviewResult = Schemas["ReviewResult"];
+export type ReviewAction = ReviewIn["action"];
+export type Usage = Schemas["Usage"];
 
 /** Next.js basePath (next.config.ts) and the API mount under it (openapi.yaml servers). */
 export const BASE_PATH = "/delphisvision";
@@ -22,6 +28,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly body: ApiErrorBody | null,
+    /** The Retry-After header in seconds, when sent. */
+    readonly retryAfter: number | null = null,
   ) {
     super(body ? `${status} ${body.code}: ${body.message}` : `HTTP ${status}`);
     this.name = "ApiError";
@@ -45,17 +53,40 @@ async function errorBody(res: Response): Promise<ApiErrorBody | null> {
   }
 }
 
+/** A fresh transaction_id (MessageIn, ReviewIn): the server's idempotency key. */
+export function newTransactionId(): string {
+  return crypto.randomUUID();
+}
+
+/** `Retry-After` in seconds, from the Error body or the header. */
+export function retryAfterSeconds(err: unknown): number | null {
+  return err instanceof ApiError ? (err.body?.retry_after_seconds ?? err.retryAfter ?? null) : null;
+}
+
 export function createApiClient({ baseUrl = API_BASE, fetch: f = fetch }: ApiClientOptions = {}) {
-  async function request<T>(method: "GET" | "POST", path: string, signal?: AbortSignal): Promise<T> {
+  async function send(method: "GET" | "POST", path: string, body?: unknown, signal?: AbortSignal) {
     // The dv_session cookie (Path=/delphisvision) identifies the sandbox.
-    const res = await f(`${baseUrl}${path}`, {
+    return f(`${baseUrl}${path}`, {
       method,
       credentials: "include",
       cache: "no-store",
-      headers: { accept: "application/json" },
+      headers:
+        body === undefined
+          ? { accept: "application/json" }
+          : { accept: "application/json", "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
-    if (!res.ok) throw new ApiError(res.status, await errorBody(res));
+  }
+
+  async function fail(res: Response): Promise<never> {
+    const header = Number(res.headers.get("retry-after"));
+    throw new ApiError(res.status, await errorBody(res), Number.isFinite(header) && header > 0 ? header : null);
+  }
+
+  async function request<T>(method: "GET" | "POST", path: string, signal?: AbortSignal): Promise<T> {
+    const res = await send(method, path, undefined, signal);
+    if (!res.ok) return fail(res);
     return (await res.json()) as T;
   }
 
@@ -67,6 +98,47 @@ export function createApiClient({ baseUrl = API_BASE, fetch: f = fetch }: ApiCli
     /** GET /decisions/{id}: one decision with versions, evidence, people and relations. */
     getDecision: (decisionId: string, signal?: AbortSignal) =>
       request<DecisionDetail>("GET", `/decisions/${encodeURIComponent(decisionId)}`, signal),
+    /**
+     * POST /messages from the simulated chat. Reusing a transaction_id returns the original
+     * result (200) with its current status, so the chat also uses this to ask how a message ended.
+     * Returns null on 204 (dropped because origin is system; the chat never sends those).
+     */
+    postMessage: async (text: string, transactionId: string, signal?: AbortSignal) => {
+      const body: MessageIn = {
+        source: "sim",
+        author_id: "visitor",
+        text,
+        transaction_id: transactionId,
+        origin: "external",
+      };
+      const res = await send("POST", "/messages", body, signal);
+      if (!res.ok) return fail(res);
+      return res.status === 204 ? null : ((await res.json()) as MessageAccepted);
+    },
+    /** POST /messages/{id}/retry: re-queue a failed message (202). */
+    retryMessage: async (messageId: string, signal?: AbortSignal) => {
+      const res = await send("POST", `/messages/${encodeURIComponent(messageId)}/retry`, undefined, signal);
+      if (!res.ok) return fail(res);
+    },
+    /**
+     * POST /reviews/{ghost_id}. A 409 carries a ReviewResult too (expired, conflict, target_moved,
+     * lost_to_competing), so both 200 and 409 resolve with the result; anything else throws.
+     */
+    postReview: async (ghostId: string, action: ReviewAction, transactionId: string, signal?: AbortSignal) => {
+      const body: ReviewIn = { action, transaction_id: transactionId, origin: "external", actor_id: "visitor" };
+      const res = await send("POST", `/reviews/${encodeURIComponent(ghostId)}`, body, signal);
+      if (res.ok || res.status === 409) {
+        try {
+          const result = (await res.json()) as Partial<ReviewResult>;
+          if (typeof result.result === "string") return { ghost_id: ghostId, ...result } as ReviewResult;
+        } catch {
+          // fall through: a 409 without a ReviewResult body
+        }
+        if (res.ok) throw new ApiError(res.status, null);
+        return { ghost_id: ghostId, result: "conflict" } as ReviewResult;
+      }
+      return fail(res);
+    },
   };
 }
 

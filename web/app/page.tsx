@@ -1,5 +1,5 @@
+import { ChatPanel } from "../components/chat/ChatPanel";
 import { GraphPanel } from "../components/graph/GraphPanel";
-import { ChatSlot } from "../components/panels/ChatSlot";
 import { DecisionDrawer } from "../components/panels/DecisionDrawer";
 import { TimelinePanel } from "../components/panels/TimelinePanel";
 import { Workspace } from "../components/panels/Workspace";
@@ -41,7 +41,7 @@ export default async function Home() {
       </header>
       <main className={styles.stage}>
         <Workspace
-          chat={<ChatSlot />}
+          chat={<ChatPanel />}
           graph={<GraphPanel />}
           drawer={<DecisionDrawer />}
           timeline={<TimelinePanel />}
