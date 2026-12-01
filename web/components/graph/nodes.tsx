@@ -2,6 +2,7 @@
 
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { CSSProperties } from "react";
+import { matchLine } from "../hindsight/text";
 import type { AxisNodeData, GhostNodeData, LaneNodeData, VersionNodeData } from "./layout";
 
 export type VersionFlowNode = Node<VersionNodeData, "version">;
@@ -77,19 +78,21 @@ const GHOST_NOTE: Record<GhostNodeData["ghost"]["kind"], string> = {
  * reduced motion), a "v4 ?" badge and a gold confidence bar. A cancellation also strikes its
  * title with a dashed line; competing ghosts carry a "competing 1 of 2" marker. Once the adversary
  * has challenged the proposal (DV-070) the meta line says so and the tooltip carries the challenge.
+ * Below the meta line, how Hindsight found the target (DV-078, neutral, never gold).
  */
 export function GhostNode({ data }: NodeProps<GhostFlowNode>) {
-  const { ghost, title, proposedVersion, competing } = data;
+  const { ghost, title, proposedVersion, competing, targetVersions } = data;
   const note = GHOST_NOTE[ghost.kind];
   const target = ghost.target_decision_id ? ` of ${ghost.target_decision_id} v${ghost.base_version}` : "";
   const rivals = competing ? `, competing with ${competing.with.length} other proposal${competing.with.length > 1 ? "s" : ""}` : "";
   const challenge = ghost.adversary_challenge ?? null;
+  const why = matchLine(ghost, targetVersions ?? 0);
   const classes = ["dv-node", "dv-ghost", `dv-ghost--${ghost.kind}`, competing ? "dv-ghost--competing" : ""];
   return (
     <div
       className={classes.join(" ").trim()}
-      title={`${note}${target}: ${ghost.proposed_text} (confidence ${percent(ghost.confidence)})${challenge ? `\nChallenge: ${challenge}` : ""}`}
-      aria-label={`${title}, ${note}${target}, version ${proposedVersion} pending${rivals}${challenge ? `, challenged: ${challenge}` : ""}`}
+      title={`${note}${target}: ${ghost.proposed_text} (confidence ${percent(ghost.confidence)})${why ? `\n${why}` : ""}${challenge ? `\nChallenge: ${challenge}` : ""}`}
+      aria-label={`${title}, ${note}${target}, version ${proposedVersion} pending${rivals}${why ? `, ${why}` : ""}${challenge ? `, challenged: ${challenge}` : ""}`}
     >
       <Handle type="target" position={Position.Left} className="dv-handle" isConnectable={false} />
       <div className="dv-node__title">{title}</div>
@@ -98,6 +101,11 @@ export function GhostNode({ data }: NodeProps<GhostFlowNode>) {
         <span>· {competing ? "competing" : note.replace("proposed ", "")}</span>
         {challenge && <span className="dv-ghost__challenged">· challenged</span>}
       </div>
+      {why && (
+        <div className="dv-ghost__why" data-testid="ghost-match-line">
+          {why}
+        </div>
+      )}
       {competing && (
         <span className="dv-ghost__compete" aria-hidden="true">
           ⇄ {competing.index}/{competing.total}

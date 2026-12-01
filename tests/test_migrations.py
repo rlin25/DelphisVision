@@ -4,7 +4,6 @@ import psycopg
 
 from dv_api.db.migrate import MIGRATIONS_DIR, migrate
 
-
 CONTRACT_TABLES = {
     "sandboxes",
     "sessions",

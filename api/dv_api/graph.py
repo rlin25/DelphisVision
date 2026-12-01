@@ -103,6 +103,7 @@ class Evidence(BaseModel):
     reconciled: bool | None
     quotes: list[EvidenceQuote]
     history: list[dict[str, Any]]
+    observation: str | None = None  # Hindsight's current belief once ready (DV-078)
 
 
 class PersonInvolved(BaseModel):
@@ -233,7 +234,8 @@ def decision_detail(
         evidence = _rows(
             conn,
             "SELECT v.version, coalesce(e.status::text, 'unavailable') AS status, e.reconciled,"
-            " coalesce(e.quotes, '[]') AS quotes, coalesce(e.history, '[]') AS history"
+            " coalesce(e.quotes, '[]') AS quotes, coalesce(e.history, '[]') AS history,"
+            " e.observation"
             " FROM decision_versions v LEFT JOIN decision_evidence e USING"
             " (sandbox_id, decision_id, version)"
             " WHERE v.sandbox_id = %s AND v.decision_id = %s ORDER BY v.version DESC",

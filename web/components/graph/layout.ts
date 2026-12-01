@@ -54,6 +54,8 @@ export interface GhostNodeData extends Record<string, unknown> {
   proposedVersion: number;
   /** Place in a competing group (ghost-state-machine.md §2), null when it competes with none. */
   competing: { index: number; total: number; with: string[] } | null;
+  /** Versions of the target so far, for the "Hindsight matched D-004 · 3 versions" line. */
+  targetVersions: number;
 }
 
 export interface LaneNodeData extends Record<string, unknown> {
@@ -227,7 +229,7 @@ export async function layoutGraph(snapshot: GraphSnapshot): Promise<GraphLayout>
     const placeGhost = (
       ghost: Ghost,
       row: number,
-      data: Pick<GhostNodeData, "title" | "team" | "proposedVersion" | "competing">,
+      data: Pick<GhostNodeData, "title" | "team" | "proposedVersion" | "competing" | "targetVersions">,
     ) =>
       ghosts.push({
         id: ghostNodeId(ghost.ghost_id),
@@ -252,6 +254,7 @@ export async function layoutGraph(snapshot: GraphSnapshot): Promise<GraphLayout>
           title: decision.title,
           team,
           proposedVersion: (ghost.base_version ?? last.version) + 1,
+          targetVersions: c.chain.length,
           competing:
             pending.length > 1
               ? {
@@ -293,6 +296,7 @@ export async function layoutGraph(snapshot: GraphSnapshot): Promise<GraphLayout>
         team,
         proposedVersion: 1,
         competing: null,
+        targetVersions: 0,
       });
     }
     const height = 2 * g.lanePadY + rowEnds.length * (g.nodeHeight + g.rowGap) - g.rowGap;
