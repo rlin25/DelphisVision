@@ -16,3 +16,4 @@ export {
   useHealthPolling,
   type CapacityRefusal,
 } from "./healthStore";
+export { RestingBanner } from "./RestingBanner";

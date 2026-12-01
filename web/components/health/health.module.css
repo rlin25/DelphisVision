@@ -284,3 +284,24 @@ button.badge {
   border-color: var(--dv-text-2);
   color: var(--dv-text);
 }
+
+/* The page-wide "demo is resting" banner (DV-076): neutral surface, withdrawn-state border and the
+   hollow diamond shape cue for "down" (rule 4). */
+.resting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dv-s2);
+  padding: var(--dv-s2) var(--dv-s4);
+  border-bottom: thin solid var(--dv-withdrawn);
+  background: var(--dv-surface);
+  color: var(--dv-text);
+  font: 400 var(--dv-text-sm) var(--dv-font-body);
+}
+
+.restingMark {
+  inline-size: var(--dv-s2);
+  block-size: var(--dv-s2);
+  border: thin solid var(--dv-withdrawn);
+  transform: rotate(45deg);
+}

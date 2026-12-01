@@ -2,6 +2,7 @@ import { ChatPanel } from "../components/chat/ChatPanel";
 import { GraphPanel } from "../components/graph/GraphPanel";
 import { HealthToggle } from "../components/health/HealthToggle";
 import { HeaderUsageMeter } from "../components/health/UsageMeter";
+import { RestingBanner } from "../components/health/RestingBanner";
 import { DecisionDrawer } from "../components/panels/DecisionDrawer";
 import { NewVersionBadge } from "../components/panels/NewVersionBadge";
 import { TimelinePanel } from "../components/panels/TimelinePanel";
@@ -34,12 +35,13 @@ async function apiStatus(): Promise<{ ok: boolean; label: string }> {
 export default async function Home() {
   const api = await apiStatus();
   return (
-    <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+    <div className="grid h-dvh grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden">
       <AppHeader
         status={<StatusBadge name="API" ok={api.ok} label={api.label} />}
         usageMeter={<HeaderUsageMeter />}
         replay={<ReplayButton />}
       />
+      <RestingBanner />
       <main className="min-h-0">
         <Workspace
           chat={<ChatPanel />}

@@ -3,7 +3,11 @@
 Contract: ``contracts/openapi.yaml`` (``Health``). Every field is optional, and a field is sent only
 when something measures it today:
 
-* ``demo_state``: ``live`` when Postgres and Redis both answer, else ``resting``.
+* ``demo_state``: ``live`` when Postgres and Redis both answer and the synthetic check
+  (DV-076, :mod:`dv_api.synthetic`) has not failed ``monitoring.failures_before_resting`` times
+  in a row, else ``resting``.
+* ``last_synthetic_check`` and ``last_synthetic_ok`` (DV-076): when the last synthetic check ran and
+  whether it passed; left out before the first run or when Redis does not answer.
 * ``queue_depth``: messages waiting for a worker (``messages.status = 'queued'``), all sandboxes.
 * ``p95_latency_ms``: 95th percentile of ``processed_at - created_at`` over messages processed in
   the last hour; left out when there are none.
@@ -25,8 +29,7 @@ when something measures it today:
   update failed in the last ten minutes (``dv_api.slack_prompts``, "Slack prompt failed"); left out
   otherwise.
 
-``last_synthetic_*`` has no source until DV-076 and is left out. The endpoint always answers 200: it
-reports the outage rather than being one.
+The endpoint always answers 200: it reports the outage rather than being one.
 """
 
 import asyncio
@@ -47,6 +50,7 @@ from dv_api.db import connect
 from dv_api.memory import MemoryLayer
 from dv_api.memory.metrics import read_metrics
 from dv_api.slack_prompts import FAILURE_FLAG_KEY as SLACK_PROMPT_FAILED_KEY
+from dv_api.synthetic import SyntheticState, read_state_async
 
 log = logging.getLogger(__name__)
 
@@ -164,18 +168,23 @@ async def get_health(request: Request) -> Health:
     state = request.app.state
     config: Config = state.config
     r = getattr(state, "redis", None)
-    database, redis_up, memory, metrics = await asyncio.gather(
+    database, redis_up, memory, metrics, synthetic = await asyncio.gather(
         run_in_threadpool(database_health),
         redis_ok(r),
         memory_level(state.memory, config.classifier.candidates.recall_timeout_seconds),
         memory_metrics(r),
+        synthetic_state(r),
     )
+    resting = synthetic is not None and synthetic.resting(config.monitoring)
     health = Health(
-        demo_state="live" if database is not None and redis_up else "resting",
+        demo_state="live" if database is not None and redis_up and not resting else "resting",
         memory_layer=memory,
         **(database or {}),
         **metrics,
     )
+    if synthetic is not None:
+        health.last_synthetic_check = synthetic.checked_at
+        health.last_synthetic_ok = synthetic.ok
     if not config.slack.enabled:
         health.slack = "disabled"
     elif redis_up and await slack_prompt_failed(getattr(state, "redis", None)):
@@ -191,3 +200,20 @@ async def slack_prompt_failed(r: aioredis.Redis | None) -> bool:
             return bool(await r.exists(SLACK_PROMPT_FAILED_KEY))
     except (redis.RedisError, OSError, TimeoutError):
         return False
+
+
+async def synthetic_state(r: aioredis.Redis | None) -> SyntheticState | None:
+    """The last synthetic check (DV-076), or None before the first one or without Redis."""
+    if r is None:
+        return None
+    try:
+        async with asyncio.timeout(PROBE_TIMEOUT_SECONDS):
+            return await read_state_async(r)
+    except (redis.RedisError, OSError, TimeoutError):
+        return None
+
+
+async def demo_resting(r: aioredis.Redis | None, config: Config) -> bool:
+    """True while the synthetic check says the demo is resting."""
+    state = await synthetic_state(r)
+    return state is not None and state.resting(config.monitoring)
