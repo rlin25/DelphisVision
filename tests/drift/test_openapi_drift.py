@@ -56,6 +56,8 @@ def test_every_schema_is_valid_json_schema() -> None:
 def test_path_templates_match_concrete_paths() -> None:
     assert match_path(f"{API_PREFIX}/decisions/D-004") == "/decisions/{decision_id}"
     assert match_path(f"{API_PREFIX}/messages/abc/retry") == "/messages/{message_id}/retry"
+    assert match_path(f"{API_PREFIX}/live/decisions/D-004") == "/live/decisions/{decision_id}"
+    assert match_path(f"{API_PREFIX}/live/graph") == "/live/graph"
     assert match_path(f"{API_PREFIX}/nope") is None
 
 
@@ -65,6 +67,10 @@ ERROR_RESPONSES = [
     ("/usage", 404, "not_found"),
     ("/events", 404, "not_found"),
     ("/events", 503, "unavailable"),
+    ("/live/graph", 404, "not_found"),
+    ("/live/decisions/D-004", 404, "not_found"),
+    ("/live/events", 404, "not_found"),
+    ("/live/events", 503, "unavailable"),
 ]
 
 
@@ -101,6 +107,13 @@ def test_decision_404_covers_no_active_session() -> None:
 # ---------------------------------------------------------------------------
 # The real app
 # ---------------------------------------------------------------------------
+
+
+def test_live_routes_are_read_only() -> None:
+    """The unlisted /live page only reads the owner sandbox: no write route, no review route."""
+    live = {t: item for t, item in openapi()["paths"].items() if t.startswith("/live/")}
+    assert set(live) == {"/live/graph", "/live/events", "/live/decisions/{decision_id}"}
+    assert all(set(item) == {"get"} for item in live.values()), live
 
 
 def test_real_app_routes_and_models_match_contract() -> None:

@@ -15,11 +15,14 @@ export function AppHeader({
   usageMeter,
   health,
   replay,
+  note = "demo sandbox · resets after 1 h idle",
 }: {
   status?: ReactNode;
   usageMeter?: ReactNode;
   health?: ReactNode;
   replay?: ReactNode;
+  /** The wide-screen line about the sandbox shown. */
+  note?: string;
 }) {
   return (
     <header
@@ -46,7 +49,7 @@ export function AppHeader({
           {health}
         </span>
       )}
-      <span className="hidden text-sm text-text-2 min-[75rem]:inline">demo sandbox · resets after 1 h idle</span>
+      <span className="hidden text-sm text-text-2 min-[75rem]:inline">{note}</span>
       <span className="flex items-center" data-slot="replay">
         {replay ?? <ReplayPlaceholder />}
       </span>
