@@ -28,7 +28,6 @@ const ORIGIN = process.env.DEMO_URL ?? "http://127.0.0.1:8052";
 const APP = `${ORIGIN}/delphisvision`;
 const API = `${APP}/api/v1`;
 const SECRET = "dv-demo-signing-secret-not-real"; // serve.py DEMO_SIGNING_SECRET; not a real secret
-const OBSERVER = "00000000-0000-4000-8000-0000000d0052"; // serve.py OBSERVER_SESSION
 const SIZE = { width: 1440, height: 900 };
 const outDir = path.resolve(process.argv[2] ?? path.join(repo, "docs", "checkpoint"));
 mkdirSync(outDir, { recursive: true });
@@ -75,8 +74,8 @@ async function signedPost(endpoint, body, contentType) {
   if (res.status !== 200) throw new Error(`${endpoint}: HTTP ${res.status}`);
 }
 
-const observerGraph = async () =>
-  (await fetch(`${API}/graph`, { headers: { Cookie: `dv_session=${OBSERVER}` } })).json();
+// The owner sandbox, read-only and without a session (GET /live/graph, what /live shows).
+const observerGraph = async () => (await fetch(`${API}/live/graph`)).json();
 const slackLog = async () => (await fetch(`${ORIGIN}/__demo/slack`)).json();
 const launchNode = (page, v) =>
   page.locator(`[aria-label^="Public launch date, version ${v},"]`).first();
@@ -134,12 +133,10 @@ await record("sim-chat", {}, async (page) => {
 // ---------------------------------------------------------------------------
 // 2. Slack: signed event -> ghost in the owner sandbox -> signed block_actions Approve
 // ---------------------------------------------------------------------------
-const cookie = { name: "dv_session", value: OBSERVER, url: ORIGIN, path: "/delphisvision" };
-await record("slack", {}, async (page, context) => {
-  await context.addCookies([{ name: cookie.name, value: cookie.value, domain: "127.0.0.1", path: cookie.path }]);
-  await page.goto(APP);
+await record("slack", {}, async (page) => {
+  await page.goto(`${APP}/live`);
   await launchNode(page, 3).waitFor({ timeout: 30000 });
-  await caption(page, "Owner sandbox (the Slack-fed graph /live will show). Public launch date: version 3.");
+  await caption(page, "/live: the Slack-fed owner sandbox. Public launch date: version 3.");
   await sleep(2500);
 
   // The owner types in Slack: Slack sends a signed event_callback.

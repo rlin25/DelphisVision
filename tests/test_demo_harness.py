@@ -64,4 +64,4 @@ def test_fake_slack_records_and_answers_like_slack() -> None:
 def test_demo_secret_matches_the_recorder() -> None:
     recorder = (REPO / "tools/demo/record.mjs").read_text(encoding="utf-8")
     assert f'"{serve.DEMO_SIGNING_SECRET}"' in recorder
-    assert f'"{serve.OBSERVER_SESSION}"' in recorder
+    assert "/live" in recorder and "dv_session" not in recorder

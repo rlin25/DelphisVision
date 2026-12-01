@@ -30,7 +30,7 @@ The captions at the bottom of each video are an overlay added by the recorder. T
 | Slack Web API | `FakeSlack` records `chat.postMessage` / `chat.update`. The log is at `GET /__demo/slack`. | |
 | Slack (inbound) | The real endpoints. Requests are signed with the demo-only secret `dv-demo-signing-secret-not-real`, which the harness sets as `SLACK_SIGNING_SECRET` in its own process. | `tools/demo/record.mjs` |
 | Celery | A thread pool in the API process runs `process_message`, `retain_version`/`watch_evidence` and the Slack prompt sync. The adversary is off, because it would need its own fixtures. | |
-| `/live` route | The web app has no `/live` page yet, so a fixed observer session `00000000-0000-4000-8000-0000000d0052` is bound to the owner sandbox. The harness patches the two visitor-only session lookups (`sessions._resume`, `reads.active_sandbox`) for that one ID. | |
+| `/live` route | The owner sandbox is shown at `/delphisvision/live`, which reads the read-only `/v1/live/*` routes. No session or patch is needed. | |
 | Caddy | One loopback port: `/delphisvision/api/*` is the FastAPI app, and every other path is proxied to `next start`. | |
 
 Nothing above ships. `tools/demo/serve.py` refuses to start unless `DV_DEMO=1`, and production never sets it or imports `tools/`.
@@ -48,4 +48,4 @@ make demo-local DEMO_PYTHON=/path/to/venv/bin/python \
 make demo-record          # PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs if not the global install
 ```
 
-Open http://127.0.0.1:8052/delphisvision to try it by hand. Golden-case texts produce ghosts, for example "Let's go back to Stripe for billing". To see the owner sandbox, set the cookie `dv_session=00000000-0000-4000-8000-0000000d0052` (path `/delphisvision`). Restart `make demo-local` to reset everything. Options: `--port`, `--next-port`, `--build` (force `next build`), `--no-web`, `--worker-delay` (default 1 s, so the ghost does not appear instantly).
+Open http://127.0.0.1:8052/delphisvision to try it by hand. Golden-case texts produce ghosts, for example "Let's go back to Stripe for billing". To see the owner sandbox, open http://127.0.0.1:8052/delphisvision/live. Restart `make demo-local` to reset everything. Options: `--port`, `--next-port`, `--build` (force `next build`), `--no-web`, `--worker-delay` (default 1 s, so the ghost does not appear instantly).

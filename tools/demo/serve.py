@@ -14,9 +14,8 @@ Everything that would cost money or need a secret is faked, and only here:
   real secret.
 * **Celery.** A thread pool runs ``process_message``, ``retain_version``, ``watch_evidence`` and
   the Slack prompt sync in this process.
-* **/live.** The web app has no ``/live`` route yet, so a fixed observer session
-  (:data:`OBSERVER_SESSION`) is bound to the owner sandbox; a browser holding that cookie sees the
-  Slack-fed graph.
+* **/live.** The owner sandbox is built with ``reset_live`` and shown at ``/delphisvision/live``,
+  which reads the read-only ``/v1/live/*`` routes; no session or patch is needed.
 
 One port serves everything: ``/delphisvision/api/*`` is the FastAPI app and every other path is
 proxied to ``next start`` on a second loopback port, so the browser sees one origin as it does
@@ -43,7 +42,6 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -54,8 +52,6 @@ DEMO_FLAG = "DV_DEMO"
 # Demo-only, published in the repo on purpose: it signs the fake Slack requests the recorder sends.
 DEMO_SIGNING_SECRET = "dv-demo-signing-secret-not-real"
 DEMO_CHANNEL = "C0TEST"  # the channel of tests/slack/fixtures, so their bodies can be reused
-# The browser that shows the owner sandbox (the stand-in for the unbuilt /live route) uses this.
-OBSERVER_SESSION = uuid.UUID("00000000-0000-4000-8000-0000000d0052")
 DB_PREFIX = "dv_demo"
 
 log = logging.getLogger("dv-demo")
@@ -176,34 +172,7 @@ class Demo:
         with connect(autocommit=True) as conn:
             result = reset_live(conn, self.redis, self.memory, self.config)
             self.owner_sandbox = result.sandbox_id
-            conn.execute(
-                "INSERT INTO sessions (session_id, sandbox_id, ip_hash) VALUES (%s, %s, 'demo')",
-                (OBSERVER_SESSION, result.sandbox_id),
-            )
         log.info("owner sandbox %s ready (%d decisions)", result.sandbox_id, result.decisions)
-
-    def patch_observer(self) -> None:
-        """Let :data:`OBSERVER_SESSION` read the owner sandbox, as ``/live`` will."""
-        import dv_api.reads as reads
-        import dv_api.sessions as sessions
-        from dv_api.db import connect
-        from dv_api.sandboxes import Session
-
-        resume, active = sessions._resume, reads.active_sandbox
-        owner = self.owner_sandbox
-
-        def demo_resume(cookie: str | None, config: Any) -> Any:  # noqa: ANN401
-            if cookie == str(OBSERVER_SESSION):
-                with connect(autocommit=True) as conn:
-                    usage = sessions.read_usage(conn, OBSERVER_SESSION, config.budget)
-                return Session(OBSERVER_SESSION, datetime.now(UTC) + timedelta(days=1)), usage
-            return resume(cookie, config)
-
-        def demo_active(conn: Any, session_id: uuid.UUID) -> uuid.UUID | None:  # noqa: ANN401
-            return owner if session_id == OBSERVER_SESSION else active(conn, session_id)
-
-        sessions._resume = demo_resume
-        reads.active_sandbox = demo_active
 
     # -- the tasks -----------------------------------------------------------
 
@@ -376,11 +345,10 @@ def main(argv: list[str] | None = None) -> None:
 
     demo = Demo(args.worker_delay)
     demo.build()
-    demo.patch_observer()
     app = install(demo, f"http://127.0.0.1:{args.next_port}")
     web = None if args.no_web else start_next(args.next_port, args.port, args.build)
     url = f"http://127.0.0.1:{args.port}/delphisvision"
-    print(f"demo: {url} (owner-sandbox cookie dv_session={OBSERVER_SESSION})", flush=True)
+    print(f"demo: {url} (owner sandbox at {url}/live)", flush=True)
     try:
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", ws="none")
     finally:
