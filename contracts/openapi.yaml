@@ -192,6 +192,64 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
+  /live/graph:
+    get:
+      summary: Full snapshot of the owner's Slack-fed sandbox graph (read-only, for /live)
+      description: >
+        The same snapshot as GET /graph, for the one fixed owner sandbox (config.slack.owner_demo_sandbox)
+        that Slack feeds and the unlisted /live page shows. Needs no session, never creates one, never
+        spends budget, and never exposes a visitor sandbox. There are no live write routes: reviews happen in Slack.
+      responses:
+        '200':
+          description: Snapshot; last_event_id says where to resume GET /live/events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GraphSnapshot' }
+        '404':
+          description: The owner sandbox is not provisioned or not ready (make reset-live is running or has not run)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /live/events:
+    get:
+      summary: Server-sent event stream for the owner's Slack-fed sandbox (read-only, for /live)
+      description: >
+        Same protocol as GET /events (envelope, SSE ids, Last-Event-ID, system.resync), for the owner sandbox.
+        Needs no session. The stream ends while the owner sandbox is out of service; the browser reconnects.
+      parameters:
+        - { name: Last-Event-ID, in: header, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '404':
+          description: The owner sandbox is not provisioned or not ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Event stream is unavailable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /live/decisions/{decision_id}:
+    get:
+      summary: One decision of the owner's Slack-fed sandbox (read-only, for /live)
+      parameters:
+        - { name: decision_id, in: path, required: true, schema: { type: string, pattern: '^D-[0-9]{3,}$' } }
+      responses:
+        '200':
+          description: Decision detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisionDetail' }
+        '404':
+          description: Unknown decision, or the owner sandbox is not provisioned or not ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /slack/events:
     post:
       summary: Slack Events API endpoint
