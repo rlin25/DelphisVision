@@ -1,0 +1,73 @@
+/* Hindsight stays visible (DV-078). Neutral styling only: gold is reserved for ghosts. */
+
+.belief {
+  margin-top: var(--dv-s5);
+  padding: var(--dv-s3);
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius-sm);
+  background: var(--dv-surface);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dv-s2);
+  margin: 0 0 var(--dv-s2);
+  font-size: var(--dv-text-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dv-text-3);
+}
+
+.label {
+  padding: 0 var(--dv-s1);
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius-sm);
+  color: var(--dv-text-2);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.text {
+  margin: 0 0 var(--dv-s2);
+  color: var(--dv-text);
+  font-size: var(--dv-text-sm);
+  line-height: 1.45;
+}
+
+.meta {
+  margin: 0;
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-xs);
+}
+
+.num {
+  font-feature-settings: var(--dv-num);
+}
+
+.gathering {
+  display: grid;
+  gap: var(--dv-s2);
+}
+
+.skeleton {
+  height: var(--dv-s5);
+  border-radius: var(--dv-radius-sm);
+  background: linear-gradient(90deg, var(--dv-line-soft), var(--dv-line), var(--dv-line-soft));
+  background-size: 200% 100%;
+  animation: dv-belief-shimmer var(--dv-t-pulse) linear infinite;
+}
+
+@keyframes dv-belief-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

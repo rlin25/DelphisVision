@@ -277,10 +277,20 @@ describe("ghosts and other events", () => {
     st.receive(ev("usage.updated", 13, { used: 2, limit: 5, state: "near_cap" }));
     st.receive(ev("system.degraded", 14, { component: "memory_layer", state: "slow" }));
     const s = store.getState();
-    expect(s.evidence["D-004"]).toEqual({ version: 3, quotes: [{ text: "q", source_message_id: "m" }], reconciled: false });
+    expect(s.evidence["D-004"][3]).toEqual({ version: 3, status: "ready", quotes: [{ text: "q", source_message_id: "m" }], reconciled: false });
     expect(s.failedMessages.m1.reason).toBe("timeout");
     expect(s.usage?.state).toBe("near_cap");
     expect(s.health.memory_layer).toBe("slow");
+  });
+
+  it("keeps evidence per version: late evidence for an old version never lands on the newest", () => {
+    const store = ready(10);
+    const st = store.getState();
+    st.receive(ev("evidence.ready", 11, { decision_id: "D-004", version: 2, quotes: [{ text: "old", source_message_id: "m2" }], reconciled: true }));
+    st.receive(ev("evidence.unavailable", 12, { decision_id: "D-004", version: 3 }));
+    const s = store.getState();
+    expect(s.evidence["D-004"][2]).toMatchObject({ version: 2, status: "ready", reconciled: true });
+    expect(s.evidence["D-004"][3]).toEqual({ version: 3, status: "unavailable", quotes: [] });
   });
 });
 

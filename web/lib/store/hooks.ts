@@ -14,6 +14,7 @@ import {
   selectSnapshot,
   selectVersionsOf,
 } from "./selectors";
+import type { EvidenceState } from "./reducer";
 import { graphStore, type GraphActions, type GraphStoreState } from "./store";
 
 /** Any slice of the store. Return primitives or stored references, or wrap with useShallow. */
@@ -61,8 +62,10 @@ export const usePendingGhosts = () => useGraphStore(selectPendingGhosts);
 export const useGhostsFor = (decisionId: string) =>
   useGraphStore(useShallow((s) => selectGhostsFor(s, decisionId)));
 export const useGhostResolution = (ghostId: string) => useGraphStore((s) => s.resolvedGhosts[ghostId] ?? null);
+/** Live evidence of a decision by version (empty until an evidence event arrives). */
 export const useEvidence = (decisionId: string | null | undefined) =>
-  useGraphStore((s) => (decisionId ? (s.evidence[decisionId] ?? null) : null));
+  useGraphStore((s) => (decisionId ? (s.evidence[decisionId] ?? NO_EVIDENCE) : NO_EVIDENCE));
+const NO_EVIDENCE: Readonly<Record<number, EvidenceState>> = Object.freeze({});
 export const useFailedMessage = (messageId: string) => useGraphStore((s) => s.failedMessages[messageId] ?? null);
 export const useUsage = () => useGraphStore((s) => s.usage);
 export const useHealth = () => useGraphStore((s) => s.health);

@@ -26,7 +26,7 @@ import { TimelinePanel } from "./TimelinePanel";
 const seed = seedJson as GraphSnapshot;
 const details = detailsJson as unknown as Record<string, DecisionDetail>;
 const source: DetailSource = async (id) => structuredClone(details[id]);
-const PANELS = ["timeline-panel", "evidence-panel", "people-panel", "supersession-panel"];
+const PANELS = ["timeline-panel", "evidence-panel", "people-panel", "provenance-panel"];
 let counter = 0;
 
 function Graph() {

@@ -752,6 +752,8 @@ export interface components {
                     source_message_id?: string;
                 }[];
                 history?: Record<string, never>[];
+                /** @description Hindsight's current belief: the consolidated observation text, once evidence is ready. Null until then, and when Hindsight has none. */
+                observation?: string | null;
             }[];
             people?: (components["schemas"]["Person"] & {
                 /** @enum {string} */

@@ -129,7 +129,12 @@ def test_gathering_to_ready_with_quotes_and_event(
     events = [e for e in events_after(conn, sandbox, before) if e["type"] == "evidence.ready"]
     assert len(events) == 1  # schema-checked by events_after
     assert events[0]["origin"] == "system"
-    assert events[0]["payload"] == {"decision_id": did, "quotes": quotes, "reconciled": True}
+    assert events[0]["payload"] == {
+        "decision_id": did,
+        "version": version,
+        "quotes": quotes,
+        "reconciled": True,
+    }
     # the retain is charged to the ledger at the measured estimate
     assert conn.execute(
         "SELECT count(*) FROM usage_ledger WHERE kind = 'hindsight_retain' AND sandbox_id = %s",
@@ -177,7 +182,14 @@ def test_watch_gives_up_into_unavailable(
     out = watch_evidence(conn, memory, CONFIG, sandbox, did, version, schedule=q)
     assert out.status == "unavailable"
     assert row(conn, sandbox, did, version)[0] == "unavailable"
-    assert [e for e in events_after(conn, sandbox, before) if e["type"] == "evidence.ready"] == []
+    events = [e for e in events_after(conn, sandbox, before) if e["type"].startswith("evidence.")]
+    assert [(e["type"], e["payload"]) for e in events] == [
+        ("evidence.unavailable", {"decision_id": did, "version": version})
+    ]
+    assert out.event_seq == events[0]["version_counter"]
+    # a late duplicate watch neither rewrites nor re-emits
+    again = watch_evidence(conn, memory, CONFIG, sandbox, did, version, schedule=q)
+    assert again.status == "skipped" and event_counter(conn, sandbox) == out.event_seq
 
 
 def test_memory_layer_errors_twice_make_it_unavailable(
@@ -185,6 +197,7 @@ def test_memory_layer_errors_twice_make_it_unavailable(
 ) -> None:
     sandbox, did, version, _ = approved
     memory, q = seed_memory(consolidation_polls=1), Queue()
+    before = event_counter(conn, sandbox)
     retain_version(conn, memory, CONFIG, sandbox, did, version, schedule=q)
     memory.fail = "unreachable"
     assert watch_until_done(conn, memory, (sandbox, did, version), q) == [
@@ -192,6 +205,8 @@ def test_memory_layer_errors_twice_make_it_unavailable(
         "unavailable",
     ]
     assert row(conn, sandbox, did, version)[0] == "unavailable"
+    types = [e["type"] for e in events_after(conn, sandbox, before)]
+    assert types.count("evidence.unavailable") == 1 and "evidence.ready" not in types
 
 
 def test_retain_failure_retries_once_then_unavailable(
@@ -201,12 +216,17 @@ def test_retain_failure_retries_once_then_unavailable(
     memory, q = seed_memory(), Queue()
     memory.fail = "timeout"
     args = [str(sandbox), did, version]
+    before = event_counter(conn, sandbox)
     assert retain_version(conn, memory, CONFIG, sandbox, did, version, schedule=q) == "retry"
     assert q.sent == [(RETAIN_TASK_NAME, args, POLL)]
     assert row(conn, sandbox, did, version)[0::5] == ("gathering", 1)
     assert retain_version(conn, memory, CONFIG, sandbox, did, version, schedule=q) == "unavailable"
     assert row(conn, sandbox, did, version)[0::5] == ("unavailable", 2)
     assert len(q.sent) == 1  # no further retry
+    events = [e for e in events_after(conn, sandbox, before) if e["type"].startswith("evidence.")]
+    assert [(e["type"], e["payload"]) for e in events] == [
+        ("evidence.unavailable", {"decision_id": did, "version": version})
+    ]
 
 
 def test_resume_requeues_lost_retains_and_ends_dead_watches(

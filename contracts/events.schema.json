@@ -20,6 +20,7 @@
         "ghost.expired",
         "adversary.challenge",
         "evidence.ready",
+        "evidence.unavailable",
         "message.failed",
         "usage.updated",
         "system.degraded",
@@ -64,6 +65,10 @@
     {
       "if": { "properties": { "type": { "const": "evidence.ready" } } },
       "then": { "properties": { "payload": { "$ref": "#/$defs/EvidencePayload" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "evidence.unavailable" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/EvidenceUnavailablePayload" } } }
     },
     {
       "if": { "properties": { "type": { "const": "message.failed" } } },
@@ -132,7 +137,21 @@
         "proposed_team": { "type": ["string", "null"], "enum": ["product", "engineering", "marketing", "finance", null] },
         "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
         "competing_with": { "type": "array", "items": { "type": "string" }, "description": "Other pending ghost IDs on the same target. Empty when no longer competing." },
-        "expires_at": { "type": "string", "format": "date-time" }
+        "expires_at": { "type": "string", "format": "date-time" },
+        "candidate_source": { "type": ["string", "null"], "enum": ["recall", "all_active", null], "description": "How the classifier's candidates were found; 'recall' means Hindsight matched it (ghosts.candidate_source)." },
+        "candidate_matches": {
+          "type": ["array", "null"],
+          "description": "Top candidates as given to the classifier, in rank order (ghosts.candidate_matches).",
+          "items": {
+            "type": "object",
+            "required": ["decision_id", "rank"],
+            "properties": {
+              "decision_id": { "type": "string" },
+              "rank": { "type": "integer" },
+              "current_version": { "type": "integer" }
+            }
+          }
+        }
       }
     },
     "GhostResolvedPayload": {
@@ -156,6 +175,7 @@
       "required": ["decision_id", "quotes"],
       "properties": {
         "decision_id": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1, "description": "The version this evidence is for. Clients that see it attach the evidence to that version, not to the decision's current one." },
         "quotes": {
           "type": "array",
           "items": {
@@ -169,6 +189,15 @@
         },
         "reconciled": { "type": "boolean", "description": "False if Postgres and Hindsight disagree. Client shows a flag." }
       }
+    },
+    "EvidenceUnavailablePayload": {
+      "type": "object",
+      "required": ["decision_id", "version"],
+      "properties": {
+        "decision_id": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1 }
+      },
+      "description": "The evidence of one version will not arrive (retain or consolidation gave up). The client leaves the gathering state and shows evidence as unavailable."
     },
     "FailedPayload": {
       "type": "object",

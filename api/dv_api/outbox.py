@@ -55,6 +55,7 @@ EVENT_TYPES = frozenset(
         "ghost.expired",
         "adversary.challenge",
         "evidence.ready",
+        "evidence.unavailable",
         "message.failed",
         "usage.updated",
         "system.degraded",

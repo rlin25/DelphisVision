@@ -151,7 +151,7 @@ def test_s01_competing_ghosts_proposed(conn: psycopg.Connection) -> None:
     ]
     proposed_b = ghost_events[1]
     assert proposed_b["origin"] == "external" and proposed_b["caused_by_visitor"] is False
-    assert proposed_b["payload"] | {"expires_at": None} == {
+    assert proposed_b["payload"] | {"expires_at": None, "candidate_matches": None} == {
         "ghost_id": p.ghost_b,
         "kind": "revision",
         "target_decision_id": "D-004",
@@ -163,6 +163,8 @@ def test_s01_competing_ghosts_proposed(conn: psycopg.Connection) -> None:
         "confidence": pytest.approx(0.76),
         "competing_with": [p.ghost_a],
         "expires_at": None,
+        "candidate_source": "all_active",  # DV-078: how the target was found
+        "candidate_matches": None,  # its rows are checked above
     }
     # the message's transaction stamps its events
     txn_b = conn.execute(

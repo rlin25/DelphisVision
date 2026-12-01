@@ -157,7 +157,7 @@ Provisioning copies the seed sandbox's `people`, `decisions`, `decision_versions
 
 ## 9. Evidence lifecycle
 
-`decision_evidence` row created `gathering` at approval. `watch_evidence` polls every `consolidation.poll_interval_seconds` up to `give_up_seconds`. On success: `status = ready`, quotes and history stored, `reconciled` computed, event `evidence.ready`. On failure: `unavailable`, no event retry loop. Seed versions are inserted `ready` with quotes taken from `source_quote`.
+`decision_evidence` row created `gathering` at approval. `watch_evidence` polls every `consolidation.poll_interval_seconds` up to `give_up_seconds`. On success: `status = ready`, quotes and history stored, `reconciled` computed, event `evidence.ready` (with `version`). On failure: `unavailable`, event `evidence.unavailable`, no retry loop. Seed versions are inserted `ready` with quotes taken from `source_quote`.
 
 ## 10. What the UI may assume
 
