@@ -8,6 +8,9 @@ every ``queued`` row older than a grace period. Enqueuing twice is safe: the wor
 A message can also stay ``processing`` when the worker died mid-task. Its claim is never retried
 (that would risk a second model call); once it is older than the task's hard time limit it is
 failed into the dead letter queue like any other failure, so the chat offers a retry.
+
+A retried message (``POST /messages/{id}/retry``, DV-074) is queued again long after it was
+created, so its age is measured from the retry: the ``resolved_at`` of its latest dead letter.
 """
 
 import logging
@@ -20,6 +23,12 @@ import psycopg
 from .process import record_dead_letter
 
 log = logging.getLogger(__name__)
+
+# When the message last entered the queue: created, or re-queued by a retry.
+_SINCE = (
+    "greatest(m.created_at, (SELECT max(d.resolved_at) FROM dead_letters d"
+    " WHERE d.message_id = m.message_id))"
+)
 
 
 @dataclass(frozen=True)
@@ -43,8 +52,8 @@ def requeue_stale(
         queued = [
             row[0]
             for row in conn.execute(
-                "SELECT message_id FROM messages WHERE status = 'queued'"
-                " AND created_at < now() - %s * interval '1 second' ORDER BY created_at",
+                "SELECT m.message_id FROM messages m WHERE m.status = 'queued'"
+                f" AND {_SINCE} < now() - %s * interval '1 second' ORDER BY m.created_at",
                 (queued_after_seconds,),
             )
         ]
@@ -58,12 +67,13 @@ def requeue_stale(
         requeued.append(message_id)
 
     with conn.transaction():
-        # processed_at is unset while processing, so the age is measured from created_at: a
-        # message older than the queued grace plus the hard limit cannot still be running.
+        # processed_at is unset while processing, so the age is measured from created_at (or the
+        # last retry): a message older than the queued grace plus the hard limit cannot still be
+        # running.
         stuck = conn.execute(
-            "UPDATE messages SET status = 'failed'"
-            " WHERE status = 'processing' AND created_at < now() - %s * interval '1 second'"
-            " RETURNING message_id, sandbox_id, transaction_id",
+            "UPDATE messages m SET status = 'failed'"
+            f" WHERE m.status = 'processing' AND {_SINCE} < now() - %s * interval '1 second'"
+            " RETURNING m.message_id, m.sandbox_id, m.transaction_id",
             (processing_after_seconds,),
         ).fetchall()
         for message_id, sandbox_id, transaction_id in stuck:
