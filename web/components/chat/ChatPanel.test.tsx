@@ -13,6 +13,7 @@ import {
   type ReviewResult,
   type SessionInfo,
 } from "../../lib/api/client";
+import { configureHealth, resetHealth } from "../health";
 import { graphStore, type EventType, type GraphEvent, type PayloadByType } from "../../lib/store";
 import { ChatPanel } from "./ChatPanel";
 import type { ChatApi } from "./useChat";
@@ -95,6 +96,14 @@ async function renderChat(api = mockApi()) {
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   counter = 0;
+  // The usage meter (DV-077) re-reads GET /usage after a capacity refusal; no network in tests.
+  resetHealth();
+  configureHealth({
+    source: {
+      getHealth: async () => ({}),
+      getUsage: async () => Promise.reject(new ApiError(404, { code: "not_found", message: "no session" })),
+    },
+  });
   graphStore.getState().reset();
   graphStore.getState().loadSnapshot(seed);
 });

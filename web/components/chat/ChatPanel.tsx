@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { useStore } from "zustand";
 import { createApiClient, type Ghost } from "../../lib/api/client";
 import { graphStore, type GraphStore } from "../../lib/store";
+import { reopensIn, useUsageLoading, useVisitorUsage, type VisitorUsage } from "../health";
 import {
   MAX_MESSAGE_CHARS,
   TONE_GLYPH,
@@ -154,11 +155,51 @@ function PendingCard({ ghost, store, busy, now, onReview }: CardProps) {
   );
 }
 
+/**
+ * The meter's warning above the message box (DV-077, ACCEPTANCE.md Script A step 8): near the cap,
+ * how much is left; at capacity, why the box is paused and what still works. Never an error.
+ */
+function CapacityNotice({ meter }: { meter: VisitorUsage }) {
+  if (meter.state === "near_cap") {
+    const left = meter.usage?.messages_remaining_estimate;
+    return (
+      <p className={styles.notice} data-state="near_cap" role="status" data-testid="capacity-notice">
+        <span className={styles.glyph} aria-hidden>
+          ▲
+        </span>
+        <span>
+          {left !== undefined
+            ? `You're near this visit's usage cap: about ${left} ${left === 1 ? "message" : "messages"} left.`
+            : "You're near this visit's usage cap. A few more messages, then the demo pauses new ones."}
+        </span>
+      </p>
+    );
+  }
+  if (meter.state !== "at_capacity") return null;
+  return (
+    <div className={styles.notice} data-state="at_capacity" role="status" data-testid="capacity-notice">
+      <span className={styles.glyph} aria-hidden>
+        ■
+      </span>
+      <span>
+        <strong className={styles.noticeTitle}>The demo is at capacity</strong>
+        {meter.capScope === "global"
+          ? ` for today, so new messages are paused. They open again ${reopensIn(meter.reopensAt)}.`
+          : ". This visit has used its share of the model budget, so new messages are paused."}{" "}
+        You can still explore the graph and review pending proposals.
+      </span>
+    </div>
+  );
+}
+
 /** The chat column. Self-contained: drop it into the page's left slot. */
 export function ChatPanel({ api, store = graphStore, suggestedPrompts, checkDelaysMs }: ChatPanelProps) {
   const client = useMemo<ChatApi>(() => api ?? createApiClient(), [api]);
   const chat = useChat({ api: client, store, suggestedPrompts, checkDelaysMs });
   const now = useNow();
+  useUsageLoading(store);
+  const meter = useVisitorUsage(store);
+  const capped = meter.state === "at_capacity";
   const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLLIElement>(null);
 
@@ -209,18 +250,22 @@ export function ChatPanel({ api, store = graphStore, suggestedPrompts, checkDela
         <ul className={styles.chips} aria-label="Suggested prompts">
           {chat.prompts.map((p) => (
             <li key={p}>
-              <button type="button" className={styles.chip} disabled={chat.sending} onClick={() => void chat.send(p)}>
+              <button type="button" className={styles.chip} disabled={chat.sending || capped} onClick={() => void chat.send(p)}>
                 {p}
               </button>
             </li>
           ))}
         </ul>
       )}
+      <CapacityNotice meter={meter} />
       <form className={styles.form} onSubmit={submit}>
         <textarea
           className={styles.input}
           aria-label="Message"
-          placeholder={`Type a decision change… (${MAX_MESSAGE_CHARS} characters)`}
+          disabled={capped}
+          placeholder={
+            capped ? "Messages are paused: the demo is at capacity" : `Type a decision change… (${MAX_MESSAGE_CHARS} characters)`
+          }
           maxLength={MAX_MESSAGE_CHARS}
           rows={2}
           value={draft}
@@ -231,7 +276,7 @@ export function ChatPanel({ api, store = graphStore, suggestedPrompts, checkDela
           <span className={styles.meta} aria-live="off">
             {draft.length}/{MAX_MESSAGE_CHARS}
           </span>
-          <button type="submit" className={styles.btn} disabled={chat.sending || !draft.trim()}>
+          <button type="submit" className={styles.btn} disabled={chat.sending || capped || !draft.trim()}>
             {chat.sending ? "Sending…" : "Send"}
           </button>
         </div>

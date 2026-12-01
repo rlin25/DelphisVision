@@ -28,9 +28,28 @@ export interface HealthState {
   usage: Usage | null;
   /** When each live component last changed in the graph store (ms epoch). */
   liveChangedAt: Partial<Record<LiveComponent, number>>;
+  /** The last 429 `at_capacity` refusal (DV-077), until the meter says otherwise. */
+  capacity: CapacityRefusal | null;
 }
 
-const initial: HealthState = { report: null, polledAt: null, unreachable: false, usage: null, liveChangedAt: {} };
+/**
+ * A 429 `at_capacity` from POST /messages (DV-071): `global` when the server sent a wait (the daily
+ * cap reopens at the next UTC day), `session` when it did not (a session budget never refills).
+ */
+export interface CapacityRefusal {
+  scope: "session" | "global";
+  /** When new messages open again (ms epoch), for the global cap. */
+  reopensAt: number | null;
+}
+
+const initial: HealthState = {
+  report: null,
+  polledAt: null,
+  unreachable: false,
+  usage: null,
+  liveChangedAt: {},
+  capacity: null,
+};
 
 export const healthStore: StoreApi<HealthState> = createStore<HealthState>(() => ({ ...initial }));
 
@@ -51,6 +70,7 @@ export function configureHealth(options: { source?: HealthSource | null; interva
 export function resetHealth(): void {
   stop();
   subscribers = 0;
+  usageLoad = null;
   healthStore.setState({ ...initial, liveChangedAt: {} }, true);
 }
 
@@ -73,14 +93,54 @@ export async function pollHealth(): Promise<void> {
   }
 }
 
-async function loadUsage(): Promise<void> {
-  if (graphStore.getState().usage) return;
-  try {
-    healthStore.setState({ usage: await api().getUsage() });
-  } catch (err) {
-    // 404: no session yet; the meter appears with the first usage.updated.
-    if (!(err instanceof ApiError)) return;
-  }
+let usageLoad: Promise<void> | null = null;
+let usageToken = 0;
+
+/**
+ * GET /usage into the store, once at a time. Skipped when the stream already sent usage.updated,
+ * unless `force` (after a capacity refusal, to learn global_state and the remaining estimate).
+ */
+export function loadUsage(force = false): Promise<void> {
+  if (!force && graphStore.getState().usage) return Promise.resolve();
+  // A forced read never reuses one already in flight: that one may predate the change.
+  if (usageLoad && !force) return usageLoad;
+  const token = ++usageToken;
+  const load = (async () => {
+    try {
+      const usage = await api().getUsage();
+      // An older answer that lands after a newer request is dropped.
+      if (token === usageToken) setUsage(usage);
+    } catch (err) {
+      // 404: no session yet; the meter appears with the first usage.updated.
+      if (!(err instanceof ApiError)) return;
+    } finally {
+      if (token === usageToken) usageLoad = null;
+    }
+  })();
+  usageLoad = load;
+  return load;
+}
+
+/** The meter from POST /session (SessionInfo.usage), when the chat starts the session. */
+export function setUsage(usage: Usage): void {
+  // The server's word is newer than a remembered refusal: a fresh sandbox, or the cap reopened.
+  const capped = usage.state === "at_capacity" || usage.global_state === "at_capacity";
+  healthStore.setState((h) => ({ usage, capacity: capped ? h.capacity : null }));
+}
+
+/**
+ * Records a POST /messages refusal when it is the 429 `at_capacity` (anything else is ignored), so
+ * the meter and the chat switch to the capacity state at once, then re-reads GET /usage.
+ * Returns whether it was a capacity refusal.
+ */
+export function noteCapacityRefusal(err: unknown, now = Date.now()): boolean {
+  if (!(err instanceof ApiError) || err.status !== 429 || err.body?.code !== "at_capacity") return false;
+  const wait = err.body.retry_after_seconds ?? err.retryAfter ?? null;
+  healthStore.setState({
+    capacity: wait !== null ? { scope: "global", reopensAt: now + wait * 1000 } : { scope: "session", reopensAt: null },
+  });
+  void loadUsage(true);
+  return true;
 }
 
 function start(): void {

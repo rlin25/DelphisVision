@@ -312,6 +312,40 @@
   cursor: default;
 }
 
+/* DV-077: the meter's warning above the message box. Outline like a system reply; the glyph and
+   border style carry the state (dashed near the cap, double at capacity), never color alone. */
+.notice {
+  flex: none;
+  display: flex;
+  gap: var(--dv-s2);
+  margin: 0;
+  padding: var(--dv-s2) var(--dv-s3);
+  border: thin dashed var(--dv-line);
+  border-radius: var(--dv-radius-sm);
+  color: var(--dv-text-2);
+  font: var(--dv-text-sm) var(--dv-font-body);
+  line-height: 1.45;
+}
+
+.notice[data-state="at_capacity"] {
+  border-style: solid;
+  border-left: var(--dv-s1) double var(--dv-withdrawn);
+  color: var(--dv-text);
+}
+
+.notice[data-state="at_capacity"] .glyph {
+  color: var(--dv-withdrawn);
+}
+
+.noticeTitle {
+  font-weight: 600;
+}
+
+.input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .form {
   flex: none;
   display: flex;
