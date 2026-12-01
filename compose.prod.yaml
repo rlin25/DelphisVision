@@ -1,0 +1,204 @@
+# Production override (DV-080). Always used together with the base file:
+#
+#   docker compose -f compose.yaml -f compose.prod.yaml <command>     (or: make prod-up, prod-logs, ...)
+#
+# What it changes for the Contabo box (6 vCPU, 12 GB RAM; DEPLOY.md, DECISIONS.md "Spike outcome"):
+# - Only Caddy publishes ports (80, 443). The api and web host ports from compose.yaml are removed.
+# - Every service restarts unless stopped, so a reboot brings the whole stack back (Docker starts on boot).
+# - Healthchecks on everything that can be probed, and memory/CPU limits that fit the box.
+# - Secrets reach containers only from the server-side .env (documented in .env.example).
+# - A pg-backup service takes a daily pg_dump into ./backups with rotation.
+# - Hindsight is reached at HINDSIGHT_URL. To run it inside this stack instead, add
+#   `--profile hindsight` (COMPOSE_PROFILES=hindsight in .env) and set HINDSIGHT_URL=http://hindsight:8888.
+#
+# Memory budget (limits): postgres 1.5G, redis 512M, api 1G, worker 1.5G, outbox/warm-pool/
+# sandbox-sweep 256M each, web 768M, caddy 256M, pg-backup 256M = 6.5 GB; optional hindsight 4G
+# (spike S9 peak 2.8 GB) = 10.5 GB, leaving about 1.5 GB for the OS and page cache. CPU limits may
+# add up past 6 because the services peak at different times; CPU is the real limit (spike S9),
+# which config.yaml caps at 6 active visitor sandboxes.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+# Secrets shared by every process that talks to Hindsight or Slack. Values live only in .env.
+x-secrets: &secrets
+  HINDSIGHT_API_KEY: ${HINDSIGHT_API_KEY:-}
+  SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+  SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+
+services:
+  caddy:
+    image: caddy:2.10.2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"  # HTTP/3
+    environment:
+      DV_DOMAIN: ${DV_DOMAIN:-richardslin.com}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env (Let's Encrypt contact)}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${PORTFOLIO_DIR:-./deploy/portfolio}:/srv/portfolio:ro
+      - caddy_data:/data      # certificates and ACME account: keep across rebuilds
+      - caddy_config:/config
+    depends_on:
+      web: { condition: service_healthy }
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M }
+    logging: *logging
+    restart: unless-stopped
+
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=384MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - max_connections=100
+    healthcheck:
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    shm_size: 256m
+    deploy:
+      resources:
+        limits: { cpus: "1.5", memory: 1536M }
+    logging: *logging
+    restart: unless-stopped
+
+  redis:
+    # Streams and the Celery broker. AOF keeps the streams across restarts; the cap stops runaway growth.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "384mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
+    logging: *logging
+    restart: unless-stopped
+
+  api:
+    ports: !reset []
+    environment: *secrets
+    # The image's HEALTHCHECK probes /delphisvision/api/healthz.
+    deploy:
+      resources:
+        limits: { cpus: "1.5", memory: 1G }
+    logging: *logging
+    restart: unless-stopped
+
+  outbox:
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 256M }
+    logging: *logging
+    restart: unless-stopped
+
+  warm-pool:
+    environment: *secrets
+    depends_on:
+      redis: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    logging: *logging
+    restart: unless-stopped
+
+  sandbox-sweep:
+    environment: *secrets
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 256M }
+    logging: *logging
+    restart: unless-stopped
+
+  worker:
+    environment: *secrets
+    healthcheck:
+      disable: false
+      # Answers only when this node's Celery consumer is up and connected to the broker.
+      test: ["CMD-SHELL", "celery -A dv_api.worker inspect ping -d celery@$$HOSTNAME --timeout 10 | grep -q pong"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 30s  # let an in-flight dv.process_message finish
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 1536M }
+    logging: *logging
+    restart: unless-stopped
+
+  web:
+    ports: !reset []
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 768M }
+    logging: *logging
+    restart: unless-stopped
+
+  pg-backup:
+    image: postgres:17.7-alpine  # same as the database, so pg_dump matches the server
+    entrypoint: ["/bin/sh", "/usr/local/bin/pg-backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: delphisvision
+      PGDATABASE: delphisvision
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      BACKUP_AT: ${BACKUP_AT:-0330}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./deploy/pg-backup.sh:/usr/local/bin/pg-backup.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+    logging: *logging
+    restart: unless-stopped
+
+  # Optional: Hindsight inside the stack, on the internal network only (never publish 8888/9999).
+  # Enable with COMPOSE_PROFILES=hindsight. Pin HINDSIGHT_IMAGE to the tag or digest the spike used.
+  hindsight:
+    profiles: ["hindsight"]
+    image: ${HINDSIGHT_IMAGE:-ghcr.io/vectorize-io/hindsight:latest}
+    environment:
+      HINDSIGHT_API_LLM_PROVIDER: ${HINDSIGHT_API_LLM_PROVIDER:-anthropic}
+      HINDSIGHT_API_LLM_MODEL: ${HINDSIGHT_API_LLM_MODEL:-}
+      HINDSIGHT_API_LLM_API_KEY: ${HINDSIGHT_API_LLM_API_KEY:-}
+    volumes:
+      - hindsightdata:/home/hindsight/.pg0
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8888/health/ready', timeout=3)\" || curl -fsS http://127.0.0.1:8888/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+    deploy:
+      resources:
+        limits: { cpus: "3.0", memory: 4G }
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
+  hindsightdata:

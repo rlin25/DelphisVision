@@ -51,9 +51,11 @@ export const useDecision = (decisionId: string | null | undefined) =>
 export const useDecisionVersions = (decisionId: string | null | undefined) =>
   useGraphStore((s) => selectVersionsOf(s, decisionId));
 
-/** { decisionId, version } of the newer version the badge offers, or null (badge UI is DV-064). */
+/** { decisionId, version } of the newer version the badge offers, or null (NewVersionBadge). */
 export const useNewVersionAvailable = () => useGraphStore((s) => s.newVersionAvailable);
 export const useHasNewVersion = () => useGraphStore(selectHasNewVersion);
+/** Where the graph view should move next ({ decisionId, version, seq }), or null. */
+export const useGraphFocus = () => useGraphStore((s) => s.focus);
 
 export const usePendingGhosts = () => useGraphStore(selectPendingGhosts);
 export const useGhostsFor = (decisionId: string) =>
