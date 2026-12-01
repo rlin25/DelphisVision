@@ -33,7 +33,7 @@ import redis
 from psycopg.types.json import Jsonb
 
 from dv_api import ghosts
-from dv_api.candidates import CandidateSet, retrieve_candidates
+from dv_api.candidates import CandidateSet, record_component_state, retrieve_candidates
 from dv_api.classifier import ClassifierResult, ModelCallError, ModelClient, classify_and_record
 from dv_api.config import Config
 from dv_api.enqueue import PROCESS_MESSAGE_TASK
@@ -296,9 +296,18 @@ def _attempt(
             message_id=message.message_id,
             transaction_id=message.transaction_id,
         )
-    except ModelCallError:
+    except ModelCallError as exc:
+        # The health badge (DV-075): told once per change, like the memory layer's state.
+        record_component_state(
+            conn,
+            message.sandbox_id,
+            "model_provider",
+            "slow" if exc.kind == "timeout" else "down",
+            message.transaction_id,
+        )
         conn.commit()  # keep the zero-token ledger row of the failed call
         raise
+    record_component_state(conn, message.sandbox_id, "model_provider", "ok", message.transaction_id)
 
     def make(
         status: Status, reason: DropReason | None, ghost_id: str | None = None

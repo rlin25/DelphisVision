@@ -12,12 +12,21 @@ when something measures it today:
 * ``memory_layer``: ``MemoryLayer.ready()``. ``slow`` when it answers after
   ``classifier.candidates.recall_timeout_seconds`` (recall would have fallen back by then) or not
   within ``PROBE_TIMEOUT_SECONDS``; ``down`` when it says it is not ready.
+* ``model_provider`` (DV-075): from the outcome of the last ``MODEL_RECENT_CALLS`` model calls
+  (``usage_ledger`` rows of kind ``classify`` or ``adversary``) in the last
+  ``MODEL_WINDOW_MINUTES``. A call that produced no reply leaves a zero-token row. ``down`` when
+  the latest call failed, ``slow`` instead when its dead letter says ``timeout``; ``slow`` when the
+  latest call answered but an earlier one in the window failed; else ``ok``. Left out when no model
+  call was made in the window.
+* ``hindsight_calls`` and ``recall_p95_ms`` (DV-075): memory layer calls and recall latency over
+  the last hour, recorded in Redis by every process (``dv_api.memory.metrics``); left out when
+  Redis does not answer, and ``recall_p95_ms`` also when nothing was recalled.
 * ``slack``: ``disabled`` when ``slack.enabled`` is false; ``degraded`` when a review prompt post or
   update failed in the last ten minutes (``dv_api.slack_prompts``, "Slack prompt failed"); left out
   otherwise.
 
-``model_provider`` and ``last_synthetic_*`` have no source yet and are left out. The endpoint always
-answers 200: it reports the outage rather than being one.
+``last_synthetic_*`` has no source until DV-076 and is left out. The endpoint always answers 200: it
+reports the outage rather than being one.
 """
 
 import asyncio
@@ -36,11 +45,14 @@ from pydantic import BaseModel
 from dv_api.config import Config
 from dv_api.db import connect
 from dv_api.memory import MemoryLayer
+from dv_api.memory.metrics import read_metrics
 from dv_api.slack_prompts import FAILURE_FLAG_KEY as SLACK_PROMPT_FAILED_KEY
 
 log = logging.getLogger(__name__)
 
 PROBE_TIMEOUT_SECONDS = 3.0
+MODEL_WINDOW_MINUTES = 15
+MODEL_RECENT_CALLS = 10
 
 router = APIRouter()
 
@@ -58,6 +70,8 @@ class Health(BaseModel):
     reconciliation_flags: int = None  # type: ignore[assignment]
     last_synthetic_check: datetime = None  # type: ignore[assignment]
     last_synthetic_ok: bool = None  # type: ignore[assignment]
+    hindsight_calls: int = None  # type: ignore[assignment]
+    recall_p95_ms: int = None  # type: ignore[assignment]
 
 
 def database_health() -> dict[str, Any] | None:
@@ -72,6 +86,7 @@ def database_health() -> dict[str, Any] | None:
                 "   AND processed_at > now() - interval '1 hour'),"
                 " (SELECT count(*) FROM decision_evidence WHERE reconciled = false)"
             ).fetchone()
+            provider = model_provider_level(conn)
     except (psycopg.Error, RuntimeError):
         log.warning("health: Postgres is unreachable", exc_info=True)
         return None
@@ -80,7 +95,31 @@ def database_health() -> dict[str, Any] | None:
     out: dict[str, Any] = {"queue_depth": int(queued), "reconciliation_flags": int(flags)}
     if p95_seconds is not None:
         out["p95_latency_ms"] = round(float(p95_seconds) * 1000)
+    if provider is not None:
+        out["model_provider"] = provider
     return out
+
+
+def model_provider_level(conn: psycopg.Connection) -> Level | None:
+    """The model provider's state from recent call outcomes, or None without recent calls."""
+    rows = conn.execute(
+        "SELECT tokens_in = 0 AND tokens_out = 0, message_id FROM usage_ledger"
+        " WHERE kind IN ('classify', 'adversary')"
+        " AND created_at > now() - make_interval(mins => %s)"
+        " ORDER BY created_at DESC, id DESC LIMIT %s",
+        (MODEL_WINDOW_MINUTES, MODEL_RECENT_CALLS),
+    ).fetchall()
+    if not rows:
+        return None
+    latest_failed, message_id = rows[0]
+    if not latest_failed:
+        return "slow" if any(failed for failed, _ in rows) else "ok"
+    timed_out = conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM dead_letters WHERE message_id = %s"
+        " AND error LIKE 'ModelCallError: timeout%%')",
+        (message_id,),
+    ).fetchone()
+    return "slow" if timed_out and timed_out[0] else "down"
 
 
 async def redis_ok(r: aioredis.Redis | None) -> bool:
@@ -92,6 +131,17 @@ async def redis_ok(r: aioredis.Redis | None) -> bool:
     except (redis.RedisError, OSError, TimeoutError):
         log.warning("health: Redis is unreachable", exc_info=True)
         return False
+
+
+async def memory_metrics(r: aioredis.Redis | None) -> dict[str, int]:
+    if r is None:
+        return {}
+    try:
+        async with asyncio.timeout(PROBE_TIMEOUT_SECONDS):
+            return await read_metrics(r)
+    except (redis.RedisError, OSError, TimeoutError, ValueError):
+        log.warning("health: memory layer metrics are unreadable", exc_info=True)
+        return {}
 
 
 async def memory_level(memory: MemoryLayer, slow_after_seconds: float) -> Level:
@@ -113,15 +163,18 @@ async def memory_level(memory: MemoryLayer, slow_after_seconds: float) -> Level:
 async def get_health(request: Request) -> Health:
     state = request.app.state
     config: Config = state.config
-    database, redis_up, memory = await asyncio.gather(
+    r = getattr(state, "redis", None)
+    database, redis_up, memory, metrics = await asyncio.gather(
         run_in_threadpool(database_health),
-        redis_ok(getattr(state, "redis", None)),
+        redis_ok(r),
         memory_level(state.memory, config.classifier.candidates.recall_timeout_seconds),
+        memory_metrics(r),
     )
     health = Health(
         demo_state="live" if database is not None and redis_up else "resting",
         memory_layer=memory,
         **(database or {}),
+        **metrics,
     )
     if not config.slack.enabled:
         health.slack = "disabled"

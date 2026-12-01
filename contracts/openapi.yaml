@@ -443,3 +443,9 @@ components:
         reconciliation_flags: { type: integer }
         last_synthetic_check: { type: string, format: date-time }
         last_synthetic_ok: { type: boolean }
+        hindsight_calls:
+          type: integer
+          description: Memory layer calls in the last hour, from every process (the health probe is not counted)
+        recall_p95_ms:
+          type: integer
+          description: 95th percentile of recall latency over the last hour; left out when there was no recall
