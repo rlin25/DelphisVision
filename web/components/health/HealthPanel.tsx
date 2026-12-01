@@ -5,6 +5,7 @@ import { useHealth, useUsage, type UsagePayload } from "../../lib/store";
 import {
   asUsage,
   COMPONENT_LABEL,
+  formatAgo,
   formatLatency,
   formatUsd,
   LEVEL_LABEL,
@@ -76,7 +77,8 @@ export function UsageMeter({ usage }: { usage: Usage | null }) {
 
 /**
  * The in-app health panel (DV-075): queue depth, p95 latency, memory layer and model provider
- * states, Hindsight calls and recall latency, and the visitor's usage meter. Polls GET /health
+ * states, Hindsight calls and recall latency, the last synthetic check (DV-076), and the visitor's
+ * usage meter. Polls GET /health
  * every 15 s while mounted; `system.degraded` events win when they are newer than the poll.
  */
 export function HealthPanel() {
@@ -119,6 +121,18 @@ export function HealthPanel() {
             {report?.hindsight_calls !== undefined ? `${report.hindsight_calls} calls this hour` : "–"}
             {report?.recall_p95_ms !== undefined && ` · recall p95 ${formatLatency(report.recall_p95_ms)}`}
           </span>
+        </Row>
+        <Row label="Synthetic check" testId="health-synthetic">
+          {report?.last_synthetic_ok !== undefined ? (
+            <>
+              <LevelMark level={report.last_synthetic_ok ? "ok" : "down"} />
+              {report.last_synthetic_check && (
+                <span className={styles.num}> · {formatAgo(report.last_synthetic_check, health.polledAt)}</span>
+              )}
+            </>
+          ) : (
+            <span className={styles.muted}>not run yet</span>
+          )}
         </Row>
         {report?.reconciliation_flags !== undefined && report.reconciliation_flags > 0 && (
           <Row label="Evidence flags" testId="health-flags">

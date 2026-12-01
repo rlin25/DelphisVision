@@ -1,0 +1,11 @@
+{
+  "case": "synthetic",
+  "message_text": "Actually, let's push the launch to March",
+  "note": "The synthetic check's message (contracts/config.yaml monitoring.synthetic_message), answered like golden G01. Hand-written in the recorded-reply format; no model was called. Re-record against the live model in DV-081.",
+  "reply": {
+    "text": "{\"label\": \"revision\", \"target_decision_id\": \"D-004\", \"confidence\": 0.8, \"statement\": \"Public launch moved to March.\", \"title\": null, \"team\": null}",
+    "tokens_in": 760,
+    "tokens_out": 38,
+    "stop_reason": "end_turn"
+  }
+}

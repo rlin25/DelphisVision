@@ -5,6 +5,9 @@ Contract: ``contracts/openapi.yaml`` (``/session``), ``contracts/config.yaml`` `
 The ``dv_session`` cookie holds the session ID. A new session is limited per address. Only a salted
 hash of the address is stored. The salt is random, made on first use and kept in Redis, so it is
 shared by every API process and never sits in Postgres or its backups next to the hashes.
+
+While the synthetic check says the demo is resting (DV-076), a new visitor gets 503 ``resting``
+and a returning one keeps the session with ``demo_state = resting``.
 """
 
 import asyncio
@@ -29,6 +32,7 @@ from pydantic import BaseModel
 
 from dv_api.config import Config, ConfigError
 from dv_api.db import connect
+from dv_api.health import demo_resting
 from dv_api.memory import MemoryLayer
 from dv_api.ratelimit import error_response, too_many_requests
 from dv_api.sandboxes import (
@@ -125,11 +129,14 @@ def _start(memory: MemoryLayer, config: Config, ip_hash: str) -> tuple[Session, 
 async def post_session(request: Request, response: Response) -> SessionInfo | JSONResponse:
     state = request.app.state
     config: Config = state.config
+    resting = await demo_resting(state.redis, config)
     try:
         found = await run_in_threadpool(
             _resume, request.cookies.get(config.sessions.cookie_name), config
         )
         if found is None:
+            if resting:
+                return error_response(503, "resting", "The demo is resting. Try again soon.")
             if state.redis is None:
                 return error_response(
                     503, "unavailable", "The demo is unavailable. Try again soon."
@@ -166,6 +173,6 @@ async def post_session(request: Request, response: Response) -> SessionInfo | JS
     return SessionInfo(
         usage=usage,
         suggested_prompts=state.suggested_prompts,
-        demo_state="live",
+        demo_state="resting" if resting else "live",
         sandbox_expires_at=session.sandbox_expires_at,
     )
