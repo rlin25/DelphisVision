@@ -10,8 +10,8 @@ Expect:
     - Graph unchanged
     - Approve returns 409
 
-Step 3 goes through :func:`dv_api.ghost_lifecycle.claim_review`, the idempotency and ghost checks
-that every approve runs first (ghost-state-machine.md section 3 steps 1 and 2).
+Runs in a visitor sandbox copied from the seed; step 3 goes through ``POST /reviews/{ghost_id}``
+(DV-043) with that visitor's session cookie.
 """
 
 import json
@@ -20,25 +20,42 @@ from pathlib import Path
 from uuid import uuid4
 
 import psycopg
+import pytest
 from config_values import CONTRACT, ENV
-from drift.contract_tools import event_errors
+from drift.contract_tools import ContractClient, event_errors
 
 from dv_api import ghosts
 from dv_api.config import load_config
 from dv_api.db.migrate import migrate
-from dv_api.ghost_lifecycle import ReviewOutcome, claim_review, expire_ghosts
+from dv_api.ghost_lifecycle import expire_ghosts
 from dv_api.graph import graph_snapshot
+from dv_api.main import app
 from dv_api.outbox import _envelope
-from dv_api.seed import load_moment, load_seed
+from dv_api.sandboxes import copy_seed_rows
+from dv_api.seed import SEED_BANK_ID, load_moment, load_seed
 
 REPO = Path(__file__).resolve().parents[2]
 SEED = json.loads((REPO / "seed" / "seed.json").read_text(encoding="utf-8"))
 TTL = load_config(CONTRACT, ENV).review.ghost_ttl_seconds
 
 
-def test_s06_ghost_expiry(conn: psycopg.Connection) -> None:
+def test_s06_ghost_expiry(
+    conn: psycopg.Connection, db_url: str, config_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", db_url)
     migrate(conn)
-    sandbox = load_seed(conn, SEED, now=load_moment({"SEED_CLOCK": "2026-12-02"})).sandbox_id
+    load_seed(conn, SEED, now=load_moment({"SEED_CLOCK": "2026-12-02"}))
+    sandbox, session = uuid4(), uuid4()
+    conn.execute(
+        "INSERT INTO sandboxes (sandbox_id, kind, state, bank_id, expires_at)"
+        " VALUES (%s, 'visitor', 'ready', %s, now() + interval '1 hour')",
+        (sandbox, f"test-{sandbox}"),
+    )
+    copy_seed_rows(conn, SEED_BANK_ID, sandbox, 10)
+    conn.execute(
+        "INSERT INTO sessions (session_id, sandbox_id, ip_hash) VALUES (%s, %s, 'test')",
+        (session, sandbox),
+    )
     conn.commit()
 
     # 1. a revision ghost on D-004
@@ -93,23 +110,21 @@ def test_s06_ghost_expiry(conn: psycopg.Connection) -> None:
     assert graph_after.ghosts == []
     assert graph_after.last_event_id != seq_before
 
-    # 3. approve it: 409, and nothing changes
-    outcome = claim_review(
-        conn,
-        sandbox,
-        ghost_id,
-        action="approve",
-        transaction_id=uuid4(),
-        origin="external",
-        actor_id="visitor",
-    )
+    # 3. approve it through the endpoint: 409, and nothing changes
     conn.commit()
-    assert isinstance(outcome, ReviewOutcome)
-    assert (outcome.result, outcome.http_status, outcome.ghost_status) == (
-        "conflict",
-        409,
-        "expired",
-    )
+    with ContractClient(app, base_url="https://app.test") as client:
+        client.cookies.set("dv_session", str(session))
+        response = client.post(
+            f"/delphisvision/api/v1/reviews/{ghost_id}",
+            json={"action": "approve", "transaction_id": str(uuid4()), "origin": "external"},
+        )
+    assert response.status_code == 409
+    assert response.json() == {
+        "ghost_id": ghost_id,
+        "result": "expired",
+        "decision_id": None,
+        "version": None,
+    }
     assert conn.execute(
         "SELECT action, result FROM review_actions WHERE ghost_id = %s", (ghost_id,)
     ).fetchall() == [("approve", "conflict")]

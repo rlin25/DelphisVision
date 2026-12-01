@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 
-from dv_api import events, health, messages, reads, sessions, slack
+from dv_api import events, health, messages, outbox, reads, review, reviews, sessions, slack
 from dv_api.config import ConfigError, config_path, load_config
 from dv_api.enqueue import enqueue_process_message
 from dv_api.memory import memory_from_config
@@ -43,11 +43,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.enqueue_message = enqueue_process_message  # DV-033: Celery dv.process_message
     # The client connects on first use; without REDIS_URL the event stream answers 503.
     app.state.redis = events.redis_client() if os.environ.get("REDIS_URL") else None
+    # Reviews publish their events right after commit (the outbox sweeper is the fallback).
+    app.state.publisher = outbox.redis_client() if os.environ.get("REDIS_URL") else None
+    app.state.enqueue_retain = review.enqueue_retain_version  # Celery dv.retain_version
+    app.state.enqueue_prompt_sync = review.enqueue_slack_prompt_sync  # dv.slack_sync_prompt
     try:
         yield
     finally:
         if app.state.redis is not None:
             await app.state.redis.aclose()
+        if app.state.publisher is not None:
+            app.state.publisher.close()
 
 
 app = FastAPI(
@@ -69,5 +75,5 @@ def healthz() -> dict[str, str]:
 
 app.include_router(router)
 app.include_router(events.router, prefix=f"{BASE_PATH}/v1")
-for module in (sessions, messages, reads, health, slack):
+for module in (sessions, messages, reviews, reads, health, slack):
     app.include_router(module.router, prefix=f"{BASE_PATH}/v1")
