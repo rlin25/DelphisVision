@@ -273,6 +273,18 @@ def _provision(
         raise ProvisioningFailed(str(sandbox_id)) from exc
 
 
+def copy_seed_rows(
+    conn: psycopg.Connection, seed_bank: str, sandbox_id: UUID, timeout_seconds: float
+) -> None:
+    """Copy the ready seed sandbox's rows into ``sandbox_id`` and match its ``decision_seq``.
+
+    The target must have no graph rows. Runs in its own transaction, or as a savepoint inside the
+    caller's (``make reset-live`` wipes and refills the Slack sandbox in one). Raises LookupError
+    when there is no ready seed sandbox for ``seed_bank``.
+    """
+    _copy_seed_rows(conn, seed_bank, sandbox_id, timeout_seconds)
+
+
 def _copy_seed_rows(
     conn: psycopg.Connection, seed_bank: str, sandbox_id: UUID, timeout_seconds: float
 ) -> None:
