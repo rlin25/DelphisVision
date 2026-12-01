@@ -5,6 +5,7 @@ import { DecisionDrawer } from "../components/panels/DecisionDrawer";
 import { NewVersionBadge } from "../components/panels/NewVersionBadge";
 import { TimelinePanel } from "../components/panels/TimelinePanel";
 import { Workspace } from "../components/panels/Workspace";
+import { ReplayButton } from "../components/revision";
 import { AppHeader, StatusBadge } from "../components/shell/AppHeader";
 
 // Rendered per request so the API status is live, not frozen at build time.
@@ -33,7 +34,7 @@ export default async function Home() {
   const api = await apiStatus();
   return (
     <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
-      <AppHeader status={<StatusBadge name="API" ok={api.ok} label={api.label} />} />
+      <AppHeader status={<StatusBadge name="API" ok={api.ok} label={api.label} />} replay={<ReplayButton />} />
       <main className="min-h-0">
         <Workspace
           chat={<ChatPanel />}

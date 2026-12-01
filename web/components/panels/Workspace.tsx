@@ -1,5 +1,7 @@
 "use client";
 import { useState, type ReactNode } from "react";
+import { useRevisionFlash } from "../../lib/revision";
+import "../revision/revision.css";
 
 /**
  * The graph-dominant layout (design/DESIGN-BRIEF.md "Layout", design/reference-mock.html).
@@ -24,6 +26,8 @@ export function Workspace({
 }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Step 4 of the revision sequence (DV-069): drawer, timeline and chat flash a gold inset.
+  const flash = useRevisionFlash() || undefined;
   return (
     <div
       className="relative grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] pb-12 desk:grid-cols-[18.75rem_minmax(0,1fr)_21.25rem] desk:grid-rows-[minmax(0,1fr)_5.75rem] desk:pb-0 desk:[grid-template-areas:'chat_graph_drawer'_'timeline_timeline_timeline']"
@@ -35,6 +39,7 @@ export function Workspace({
         className={`${chatOpen ? "fixed inset-0 z-30 block" : "hidden"} min-h-0 overflow-auto border-line-soft bg-surface desk:static desk:z-auto desk:block desk:border-r desk:[grid-area:chat]`}
         aria-label="Chat"
         data-slot="chat"
+        data-revision-flash={flash}
       >
         {chat}
         <button
@@ -58,6 +63,7 @@ export function Workspace({
         className={`fixed inset-x-0 bottom-0 z-20 flex flex-col overflow-hidden rounded-t-dv border-t border-line bg-surface-2 ${sheetOpen ? "max-h-[70dvh]" : "max-h-12"} desk:static desk:z-auto desk:max-h-none desk:rounded-none desk:border-t-0 desk:border-l desk:border-line-soft desk:[grid-area:drawer]`}
         aria-label="Selected decision"
         data-slot="drawer"
+        data-revision-flash={flash}
       >
         <button
           type="button"
@@ -75,6 +81,7 @@ export function Workspace({
         className="hidden min-w-0 border-t border-line-soft bg-surface desk:block desk:[grid-area:timeline]"
         aria-label="Timeline"
         data-slot="timeline"
+        data-revision-flash={flash}
       >
         {timeline}
       </footer>

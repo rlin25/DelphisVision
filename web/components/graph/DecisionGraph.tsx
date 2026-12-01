@@ -49,6 +49,31 @@ export interface GraphSelection {
   version: number;
 }
 
+/** A revision-sequence run on top of the graph (DV-069): the version it animates and the phase. */
+export interface GraphSequence {
+  decisionId: string;
+  version: number;
+  previousVersion: number | null;
+  phase: string;
+}
+
+/** Adds the sequence's phase classes to the animated version, its predecessor and the chain edge. */
+export function withSequence(flow: { nodes: FlowNode[]; edges: FlowEdge[] }, seq: GraphSequence | null) {
+  if (!seq) return flow;
+  const target = versionNodeId(seq.decisionId, seq.version);
+  const prev = seq.previousVersion != null ? versionNodeId(seq.decisionId, seq.previousVersion) : null;
+  const holding = seq.phase === "ghost";
+  const nodes = flow.nodes.map((n) => {
+    if (n.id === target) return { ...n, className: `dv-seq dv-seq--${seq.phase}` };
+    if (holding && n.id === prev) return { ...n, className: "dv-seq-prev" };
+    return n;
+  });
+  const edges = flow.edges.map((e) =>
+    e.target === target && e.source === prev ? { ...e, className: `${e.className ?? ""} dv-seq-edge--${seq.phase}` } : e,
+  );
+  return { nodes, edges };
+}
+
 export interface GraphFocus extends GraphSelection {
   /** Grows with every request, so the same node can be focused again. */
   seq: number;
@@ -86,10 +111,13 @@ export function DecisionGraph({
   selection = null,
   onSelectVersion,
   focus = null,
+  sequence = null,
 }: {
   snapshot: GraphSnapshot;
   selection?: GraphSelection | null;
   focus?: GraphFocus | null;
+  /** The revision sequence in progress, if any (DV-069). */
+  sequence?: GraphSequence | null;
   onSelectVersion?: (decisionId: string, version: number) => void;
 }) {
   const [flow, setFlow] = useState<{ nodes: FlowNode[]; edges: FlowEdge[] } | null>(null);
@@ -104,9 +132,10 @@ export function DecisionGraph({
 
   // Selection is applied on top of the laid-out nodes, so selecting never re-runs ELK.
   const selectedId = selection ? versionNodeId(selection.decisionId, selection.version) : null;
+  const seqFlow = useMemo(() => (flow ? withSequence(flow, sequence) : null), [flow, sequence]);
   const nodes = useMemo(
-    () => flow?.nodes.map((n) => (n.type === "version" ? { ...n, selected: n.id === selectedId } : n)) ?? [],
-    [flow, selectedId],
+    () => seqFlow?.nodes.map((n) => (n.type === "version" ? { ...n, selected: n.id === selectedId } : n)) ?? [],
+    [seqFlow, selectedId],
   );
 
   const onNodeClick = useCallback<NodeMouseHandler>(
@@ -123,7 +152,7 @@ export function DecisionGraph({
     <div className="dv-graph" data-testid="decision-graph">
       <ReactFlow
         nodes={nodes}
-        edges={flow.edges}
+        edges={seqFlow?.edges ?? flow.edges}
         nodeTypes={nodeTypes}
         onNodeClick={onNodeClick}
         colorMode="dark"

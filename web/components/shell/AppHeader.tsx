@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
  *                  shape glyph, never color alone (DESIGN-BRIEF rule 4).
  *  - `usageMeter` (data-slot="usage-meter"): DV-077, the per-session usage meter.
  *  - `health`     (data-slot="health-panel"): DV-075, the health panel toggle.
- *  - `replay`     (data-slot="replay"): DV-069, the Replay button. Until then a disabled stand-in.
+ *  - `replay`     (data-slot="replay"): DV-069, the Replay button (components/revision). Empty: a disabled stand-in.
  * Empty slots render nothing, so the header reads the same with or without them.
  */
 export function AppHeader({
@@ -54,7 +54,7 @@ export function AppHeader({
   );
 }
 
-/** The mock's Replay button, disabled until DV-069 wires the revision sequence to it. */
+/** The mock's Replay button, disabled: shown when no replay control is passed in. */
 function ReplayPlaceholder() {
   return (
     <button
