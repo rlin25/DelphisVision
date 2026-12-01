@@ -46,14 +46,23 @@ def retained() -> list[tuple[uuid.UUID, str, int]]:
 
 
 @pytest.fixture
+def synced() -> list[str]:
+    return []
+
+
+@pytest.fixture
 def client(
-    db: psycopg.Connection, config_env: None, retained: list[tuple[uuid.UUID, str, int]]
+    db: psycopg.Connection,
+    config_env: None,
+    retained: list[tuple[uuid.UUID, str, int]],
+    synced: list[str],
 ) -> Iterator[ContractClient]:
     memory = InMemoryMemoryLayer()
     memory.create_bank("dv-seed", BankConfig())
     with ContractClient(app, base_url="https://app.test") as c:
         app.state.memory = memory
         app.state.enqueue_retain = lambda *args: retained.append(args)
+        app.state.enqueue_prompt_sync = synced.append
         yield c
 
 
@@ -204,8 +213,9 @@ def test_review_pushes_the_sandbox_expiry_out(
     assert left[0].total_seconds() > app.state.config.sandbox.idle_ttl_seconds - 60
 
 
-def test_reject_then_double_submit(client: ContractClient, db: psycopg.Connection) -> None:
-    pytest.importorskip("dv_api.ghost_lifecycle", reason="reject lands with DV-042")
+def test_reject_then_double_submit(
+    client: ContractClient, db: psycopg.Connection, synced: list[str]
+) -> None:
     sandbox = _visitor(client, db)
     a, b = _ghost(db, sandbox), _ghost(db, sandbox)
     txn = uuid.uuid4()
@@ -218,3 +228,4 @@ def test_reject_then_double_submit(client: ContractClient, db: psycopg.Connectio
     # The rejected ghost cannot be approved any more; the survivor still can.
     assert _review(client, a).status_code == 409
     assert _review(client, b).json()["result"] == "applied"
+    assert synced == [a, b]  # one Slack prompt sync per ghost that left pending

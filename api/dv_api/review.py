@@ -519,3 +519,48 @@ def _resolve_losers(conn: psycopg.Connection, sandbox_id: UUID, ghost: dict[str,
         {"sbx": sandbox_id, "target": target, "gid": ghost["ghost_id"]},
     ).fetchall()
     return [r[0] for r in sorted(rows, key=lambda r: (r[1], r[0]))]
+
+
+# -------------------------------------------------------------------------------------- reject
+
+
+def reject_review(
+    conn: psycopg.Connection,
+    sandbox_id: UUID,
+    ghost_id: str,
+    *,
+    transaction_id: UUID,
+    actor_id: str,
+    origin: str = "external",
+    redis_client: redis.Redis | None = None,
+    enqueue_prompt_sync: PromptSyncEnqueuer | None = None,
+) -> ReviewOutcome:
+    """Reject through DV-042's :func:`dv_api.ghost_lifecycle.reject_ghost` (section 4), with the
+    same outcome, idempotency and after-commit steps as :func:`approve_ghost`.
+
+    ``result`` is ``rejected`` (200) or a 409 result. A repeated ``transaction_id`` returns the
+    first result of that transaction, whether it was an approve or a reject.
+    """
+    require_idle(conn)
+    with conn.transaction():
+        previous = stored_result(conn, sandbox_id, transaction_id)
+    if previous is not None:
+        return previous
+    done = ghost_lifecycle.reject_ghost(
+        conn,
+        sandbox_id,
+        ghost_id,
+        transaction_id=transaction_id,
+        origin=origin,  # type: ignore[arg-type]
+        actor_id=actor_id,
+    )
+    with conn.transaction():
+        outcome = ended_early(conn, sandbox_id, transaction_id, done)
+    after_commit(
+        conn,
+        outcome,
+        redis_client=redis_client,
+        enqueue_retain=None,
+        enqueue_prompt_sync=enqueue_prompt_sync,
+    )
+    return outcome

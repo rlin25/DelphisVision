@@ -8,12 +8,13 @@ Contract: ``contracts/openapi.yaml`` (``/reviews/{ghost_id}``, ``ReviewIn``, ``R
    not in that sandbox, answers 404.
 2. Per-session rate limit ``rate_limits.review_actions_per_session_per_minute``: 429
    ``rate_limited`` with ``Retry-After``. A Redis outage lets the review through.
-3. ``approve`` runs :func:`dv_api.review.approve_ghost`, ``reject`` runs DV-042's
-   :func:`dv_api.ghost_lifecycle.reject_ghost` (until that lands, a reject answers 503
-   ``unavailable``). Both are idempotent on ``transaction_id``: a repeat returns
-   the stored first result with the first status code (200 or 409) and changes nothing.
-4. After commit the sandbox's events are published, and an applied approval queues
-   ``dv.retain_version`` (DECISIONS.md: retained into Hindsight only after approval).
+3. ``approve`` runs :func:`dv_api.review.approve_ghost`, ``reject`` runs
+   :func:`dv_api.review.reject_review` (DV-042's ``reject_ghost`` underneath). Both are
+   idempotent on ``transaction_id``: a repeat returns the stored first result with the first
+   status code (200 or 409) and changes nothing.
+4. After commit the sandbox's events are published, every ghost that left ``pending`` gets a
+   ``dv.slack_sync_prompt``, and an applied approval queues ``dv.retain_version`` (DECISIONS.md:
+   retained into Hindsight only after approval).
 5. A review is sandbox activity (section 8): the sandbox's idle expiry moves out.
 """
 
@@ -22,7 +23,6 @@ import logging
 import uuid
 from typing import Literal
 
-import psycopg
 import redis
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Request
@@ -39,13 +39,14 @@ from dv_api.ratelimit import (
     too_many_requests,
 )
 from dv_api.review import (
+    GhostNotFound,
+    PromptSyncEnqueuer,
     RetainEnqueuer,
     ReviewOutcome,
-    after_commit,
     approve_ghost,
     enqueue_retain_version,
-    stored_result,
-    terminal_result,
+    enqueue_slack_prompt_sync,
+    reject_review,
 )
 from dv_api.sandboxes import active_sandbox
 
@@ -94,6 +95,7 @@ def _review(
     idle_ttl_seconds: int,
     publisher: redis.Redis | None,
     enqueue_retain: RetainEnqueuer | None,
+    enqueue_prompt_sync: PromptSyncEnqueuer | None,
 ) -> ReviewOutcome | JSONResponse:
     with connect() as conn:
         sandbox_id = active_sandbox(conn, session_id)
@@ -113,13 +115,21 @@ def _review(
                     source="sim",
                     redis_client=publisher,
                     enqueue_retain=enqueue_retain,
+                    enqueue_prompt_sync=enqueue_prompt_sync,
                 )
             else:
-                outcome = _reject(conn, sandbox_id, ghost_id, review, actor, publisher)
-        except LookupError:  # GhostNotFound of dv_api.review or dv_api.ghost_lifecycle
+                outcome = reject_review(
+                    conn,
+                    sandbox_id,
+                    ghost_id,
+                    transaction_id=review.transaction_id,
+                    actor_id=actor,
+                    origin=review.origin,
+                    redis_client=publisher,
+                    enqueue_prompt_sync=enqueue_prompt_sync,
+                )
+        except GhostNotFound:
             return error_response(404, "not_found", f"No pending change {ghost_id} here.")
-        except RejectUnavailable:
-            return error_response(503, "unavailable", "Rejecting is not available yet.")
         with conn.transaction():
             conn.execute(
                 "UPDATE sandboxes SET last_active_at = now(),"
@@ -127,47 +137,6 @@ def _review(
                 " WHERE sandbox_id = %s AND expires_at IS NOT NULL",
                 (idle_ttl_seconds, sandbox_id),
             )
-    return outcome
-
-
-class RejectUnavailable(RuntimeError):
-    """``dv_api.ghost_lifecycle.reject_ghost`` (DV-042) is not in this build yet."""
-
-
-def _reject(
-    conn: psycopg.Connection,
-    sandbox_id: uuid.UUID,
-    ghost_id: str,
-    review: ReviewIn,
-    actor: str,
-    publisher: redis.Redis | None,
-) -> ReviewOutcome:
-    """Section 4 through DV-042's ``reject_ghost``, mapped onto the ``ReviewResult`` values."""
-    try:
-        from dv_api.ghost_lifecycle import reject_ghost
-    except ImportError as exc:
-        raise RejectUnavailable(str(exc)) from exc
-
-    with conn.transaction():
-        previous = stored_result(conn, sandbox_id, review.transaction_id)
-    if previous is not None:  # a repeat of any earlier review: its first result
-        return previous
-    done = reject_ghost(
-        conn,
-        sandbox_id,
-        ghost_id,
-        transaction_id=review.transaction_id,
-        origin=review.origin,
-        actor_id=actor,
-    )
-    if done.result == "applied":
-        result = "rejected"
-    elif done.result == "conflict":
-        result = terminal_result(done.ghost_status)
-    else:
-        result = done.result
-    outcome = ReviewOutcome(sandbox_id, ghost_id, result, duplicate=done.duplicate)
-    after_commit(conn, outcome, redis_client=publisher, enqueue_retain=None)
     return outcome
 
 
@@ -211,6 +180,7 @@ async def post_review(ghost_id: str, review: ReviewIn, request: Request) -> JSON
         idle_ttl_seconds=config.sandbox.idle_ttl_seconds,
         publisher=getattr(state, "publisher", None),
         enqueue_retain=getattr(state, "enqueue_retain", enqueue_retain_version),
+        enqueue_prompt_sync=getattr(state, "enqueue_prompt_sync", enqueue_slack_prompt_sync),
     )
     if isinstance(outcome, JSONResponse):
         return outcome

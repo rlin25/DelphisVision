@@ -46,6 +46,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Reviews publish their events right after commit (the outbox sweeper is the fallback).
     app.state.publisher = outbox.redis_client() if os.environ.get("REDIS_URL") else None
     app.state.enqueue_retain = review.enqueue_retain_version  # Celery dv.retain_version
+    app.state.enqueue_prompt_sync = review.enqueue_slack_prompt_sync  # dv.slack_sync_prompt
     try:
         yield
     finally:
