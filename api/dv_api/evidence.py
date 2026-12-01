@@ -9,13 +9,16 @@ Hindsight.
 
 * :func:`retain_version` sends the version to the memory layer once and records the retain on the
   evidence row (``hindsight_memory_id``, ``operation_id``), then the watch starts. A
-  ``MemoryLayerError`` is retried once; the second failure makes the evidence ``unavailable``.
+  ``MemoryLayerError`` is retried once; the second failure makes the evidence ``unavailable``
+  (and emits ``evidence.unavailable``).
 * :func:`watch_evidence` is one non-blocking check: ``evidence_for`` is polled every
   ``hindsight.consolidation.poll_interval_seconds`` (each poll its own task, so no worker sleeps)
   until it reports ``ready``, until ``give_up_seconds`` after the retain, or until it raises
-  ``MemoryLayerError`` twice. ``ready`` stores quotes and history, computes ``reconciled`` and
-  emits ``evidence.ready`` in the same transaction; anything else ends ``unavailable`` with no
-  event (the contract has none) and no retry loop.
+  ``MemoryLayerError`` twice. ``ready`` stores quotes, history and the observation's current
+  text (Hindsight's current belief, DV-078), computes ``reconciled`` and emits
+  ``evidence.ready {decision_id, version, quotes, reconciled}`` in the same transaction; anything
+  else ends ``unavailable`` with ``evidence.unavailable {decision_id, version}`` in the same
+  transaction and no retry loop.
 * :func:`resume_evidence` is the startup and periodic recovery: it re-queues the retain for
   ``gathering`` rows that were never retained (lost enqueue, crash after commit) and a final watch
   for retained rows whose watch died past its deadline.
@@ -64,6 +67,7 @@ RETAIN_GRACE_SECONDS = 30.0
 WATCH_GRACE_SECONDS = 30.0
 
 EVIDENCE_EVENT = "evidence.ready"
+UNAVAILABLE_EVENT = "evidence.unavailable"
 # transaction_id of evidence.ready: stable per version, so the event is traceable to its version.
 _TXN_NAMESPACE = uuid.UUID("7d1f3a52-4e0b-4c55-9b0e-3f6a2b8c1d66")
 
@@ -191,6 +195,8 @@ def retain_version(
                 + " WHERE sandbox_id = %s AND decision_id = %s AND version = %s",
                 (attempts, *args),
             )
+            if final:
+                _write_unavailable(conn, sandbox_id, decision_id, version)
             log.warning("evidence: retain %s v%s failed (%s)", decision_id, version, exc.kind)
             result: RetainStatus = "unavailable" if final else "retry"
         else:
@@ -207,8 +213,10 @@ def retain_version(
             result = "retained"
 
     poll = config.hindsight.consolidation.poll_interval_seconds
+    if result != "retry":
+        # usage.updated from the ledger row, or evidence.unavailable
+        _publish(conn, redis_client, sandbox_id)
     if result == "retained":
-        _publish(conn, redis_client, sandbox_id)  # usage.updated from the ledger row
         schedule(WATCH_TASK_NAME, [*args, 0], poll)
     elif result == "retry":
         schedule(RETAIN_TASK_NAME, args, poll)
@@ -259,7 +267,7 @@ def watch_evidence(
         errors += 1
         log.warning("evidence: check %s v%s failed (%s)", decision_id, version, exc.kind)
         if errors >= MAX_ERRORS or expired:
-            return _finish_unavailable(conn, args)
+            return _finish_unavailable(conn, redis_client, sandbox_id, args)
         schedule(
             WATCH_TASK_NAME, [*args, errors], config.hindsight.consolidation.poll_interval_seconds
         )
@@ -268,7 +276,7 @@ def watch_evidence(
     if evidence.status == "ready":
         return _finish_ready(conn, redis_client, sandbox_id, args, evidence, source)
     if evidence.status == "unavailable" or expired:
-        return _finish_unavailable(conn, args)
+        return _finish_unavailable(conn, redis_client, sandbox_id, args)
     schedule(WATCH_TASK_NAME, [*args, errors], config.hindsight.consolidation.poll_interval_seconds)
     return WatchOutcome("gathering")
 
@@ -287,10 +295,16 @@ def _finish_ready(
     with conn.transaction():
         done = conn.execute(
             "UPDATE decision_evidence SET status = 'ready', quotes = %s, history = %s,"
-            " reconciled = %s, updated_at = now()"
+            " observation = %s, reconciled = %s, updated_at = now()"
             " WHERE sandbox_id = %s AND decision_id = %s AND version = %s"
             " AND status = 'gathering' RETURNING 1",
-            (Jsonb(quotes), Jsonb(_history_json(evidence)), reconciled, *args),
+            (
+                Jsonb(quotes),
+                Jsonb(_history_json(evidence)),
+                evidence.current_text or None,
+                reconciled,
+                *args,
+            ),
         ).fetchone()
         if done is None:
             return WatchOutcome("skipped")
@@ -298,9 +312,14 @@ def _finish_ready(
             conn,
             sandbox_id,
             EVIDENCE_EVENT,
-            transaction_id=uuid.uuid5(_TXN_NAMESPACE, f"{sandbox_id}:{decision_id}:{version}"),
+            transaction_id=_txn(sandbox_id, decision_id, version),
             origin="system",
-            payload={"decision_id": decision_id, "quotes": quotes, "reconciled": reconciled},
+            payload={
+                "decision_id": decision_id,
+                "version": version,
+                "quotes": quotes,
+                "reconciled": reconciled,
+            },
         )
     if not reconciled:
         log.warning("evidence: %s v%s ready but not reconciled with Postgres", decision_id, version)
@@ -308,16 +327,40 @@ def _finish_ready(
     return WatchOutcome("ready", reconciled, seq)
 
 
-def _finish_unavailable(conn: psycopg.Connection, args: list[Any]) -> WatchOutcome:
+def _finish_unavailable(
+    conn: psycopg.Connection, r: redis.Redis | None, sandbox_id: UUID, args: list[Any]
+) -> WatchOutcome:
     with conn.transaction():
-        conn.execute(
+        done = conn.execute(
             "UPDATE decision_evidence SET status = 'unavailable', updated_at = now()"
             " WHERE sandbox_id = %s AND decision_id = %s AND version = %s"
-            " AND status = 'gathering'",
+            " AND status = 'gathering' RETURNING 1",
             args,
-        )
+        ).fetchone()
+        if done is None:
+            return WatchOutcome("skipped")
+        seq = _write_unavailable(conn, sandbox_id, args[1], args[2])
     log.warning("evidence: %s v%s unavailable", args[1], args[2])
-    return WatchOutcome("unavailable")
+    _publish(conn, r, sandbox_id)
+    return WatchOutcome("unavailable", event_seq=seq)
+
+
+def _txn(sandbox_id: UUID, decision_id: str, version: int) -> UUID:
+    return uuid.uuid5(_TXN_NAMESPACE, f"{sandbox_id}:{decision_id}:{version}")
+
+
+def _write_unavailable(
+    conn: psycopg.Connection, sandbox_id: UUID, decision_id: str, version: int
+) -> int:
+    """``evidence.unavailable``: the panel leaves "gathering" live, not on the next refetch."""
+    return write_event(
+        conn,
+        sandbox_id,
+        UNAVAILABLE_EVENT,
+        transaction_id=_txn(sandbox_id, decision_id, version),
+        origin="system",
+        payload={"decision_id": decision_id, "version": version},
+    )
 
 
 def _publish(conn: psycopg.Connection, r: redis.Redis | None, sandbox_id: UUID) -> None:

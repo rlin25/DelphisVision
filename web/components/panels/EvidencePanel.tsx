@@ -2,23 +2,12 @@
 
 import type { DetailState } from "../../lib/detail";
 import { useEvidence, useSelectedDecision, useSelectedVersion } from "../../lib/store";
+import { evidenceView, sourceRef } from "./evidence";
 import styles from "./panels.module.css";
-
-interface Quote {
-  text?: string;
-  source_message_id?: string;
-}
-
-type View =
-  | { kind: "loading" }
-  | { kind: "gathering" }
-  | { kind: "unavailable" }
-  | { kind: "ready"; quotes: Quote[]; reconciled?: boolean | null };
 
 /**
  * Evidence behind the selected version: the quotes from GET /decisions/{id}, replaced by a live
- * `evidence.ready` from the store when it is for this version. A version the detail does not know
- * yet (it just arrived) is still gathering.
+ * `evidence.ready` / `evidence.unavailable` from the store for this version (see evidenceView).
  */
 export function EvidencePanel({ detail }: { detail: DetailState }) {
   const decision = useSelectedDecision();
@@ -26,15 +15,7 @@ export function EvidencePanel({ detail }: { detail: DetailState }) {
   const live = useEvidence(decision?.decision_id);
   if (!decision || !version) return null;
 
-  let view: View;
-  const entry = detail.detail?.evidence?.find((e) => e.version === version.version);
-  if (live && live.version === version.version) view = { kind: "ready", quotes: live.quotes, reconciled: live.reconciled };
-  else if (entry?.status === "ready") view = { kind: "ready", quotes: entry.quotes ?? [], reconciled: entry.reconciled };
-  else if (entry) view = { kind: entry.status };
-  else if (!detail.detail && detail.status === "loading") view = { kind: "loading" };
-  else if (detail.status === "error") view = { kind: "unavailable" };
-  else view = { kind: "gathering" };
-
+  const view = evidenceView(detail, live, version.version);
   const speaker = detail.detail?.people?.find((p) => p.person_id === version.author_id)?.name;
   return (
     <section className={styles.section} data-testid="evidence-panel" data-decision-id={decision.decision_id} aria-label="Evidence" aria-busy={view.kind === "loading" || view.kind === "gathering"}>
@@ -59,9 +40,8 @@ export function EvidencePanel({ detail }: { detail: DetailState }) {
               {view.quotes.map((q, i) => (
                 <li key={`${q.source_message_id ?? ""}:${i}`}>
                   <q className={styles.quote}>{q.text}</q>
-                  <span className={styles.meta}>
-                    {speaker ?? "Unknown speaker"}
-                    {q.source_message_id ? ` · message ${q.source_message_id.slice(0, 8)}` : ""}
+                  <span className={styles.meta} title={q.source_message_id || undefined}>
+                    {speaker ?? "Unknown speaker"} · {sourceRef(q.source_message_id)}
                   </span>
                 </li>
               ))}

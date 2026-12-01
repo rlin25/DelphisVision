@@ -167,6 +167,19 @@
     dv-ghost-in var(--dv-t-ghost-in) var(--dv-ease) both,
     dv-ghost-breathe var(--dv-t-pulse) ease-in-out var(--dv-t-ghost-in) infinite;
 }
+/* A ghost with its "why this one" line carries four rows; tighten the gap to fit the card. */
+.dv-ghost:has(.dv-ghost__why) {
+  gap: calc(var(--dv-s1) / 2);
+}
+/* How Hindsight found the target (DV-078): neutral, never gold (DESIGN-BRIEF). */
+.dv-ghost__why {
+  color: var(--dv-text-2);
+  font-size: calc(var(--dv-text-xs) * 0.875);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .dv-ghost .dv-ghost__ver {
   color: var(--dv-gold);
 }

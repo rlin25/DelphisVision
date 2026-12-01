@@ -1,10 +1,8 @@
-from pathlib import Path
+import hashlib
 
 import psycopg
 
 from dv_api.db.migrate import MIGRATIONS_DIR, migrate
-
-REPO = Path(__file__).resolve().parent.parent
 
 CONTRACT_TABLES = {
     "sandboxes",
@@ -24,13 +22,20 @@ CONTRACT_TABLES = {
 }
 
 
-def test_initial_migration_is_the_contract_schema() -> None:
-    contract = (REPO / "contracts" / "schema.sql").read_bytes()
-    assert (MIGRATIONS_DIR / "0001_schema.sql").read_bytes() == contract
+# 0001 is the contract schema as first applied; it is frozen (applied files are never edited).
+# Later contract changes are new numbered files, and the drift test
+# test_migrations_build_the_contract_schema checks that all of them together build schema.sql.
+INITIAL_SHA256 = "083ca6214c5005721a1a731d9270e8c9291d837e6de6695505fd42ccb7f85f2b"
+MIGRATIONS = ["0001_schema.sql", "0002_evidence_observation.sql"]
+
+
+def test_initial_migration_is_frozen() -> None:
+    initial = (MIGRATIONS_DIR / "0001_schema.sql").read_bytes()
+    assert hashlib.sha256(initial).hexdigest() == INITIAL_SHA256
 
 
 def test_migrate_creates_contract_tables_and_is_idempotent(conn: psycopg.Connection) -> None:
-    assert migrate(conn) == ["0001_schema.sql"]
+    assert migrate(conn) == MIGRATIONS
     assert migrate(conn) == []
 
     tables = {

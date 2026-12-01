@@ -1,16 +1,17 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { HindsightBelief } from "../hindsight/HindsightBelief";
 import { useDecisionDetail } from "../../lib/detail";
 import { useDecisionVersions, useSelectedDecision, useSelectedVersion } from "../../lib/store";
 import { EvidencePanel } from "./EvidencePanel";
 import { STATE_LABEL, TEAM_LABEL, versionState } from "./format";
 import { PeoplePanel } from "./PeoplePanel";
+import { ProvenancePanel } from "./ProvenancePanel";
 import styles from "./panels.module.css";
-import { SupersessionPanel } from "./SupersessionPanel";
 
 /**
- * The right drawer: the selected decision's header, then evidence, people and the supersession
+ * The right drawer: the selected decision's header, then evidence, people and the provenance
  * chain. Everything follows the store's selection; GET /decisions/{id} adds people and quotes.
  * `badge` is a slot above the title (the "new version available" badge).
  */
@@ -70,7 +71,8 @@ export function DecisionDrawer({ badge }: { badge?: ReactNode }) {
       <p className={styles.versionText}>{version.text}</p>
       <EvidencePanel detail={detail} />
       <PeoplePanel detail={detail} />
-      <SupersessionPanel />
+      <ProvenancePanel detail={detail} />
+      <HindsightBelief />
     </div>
   );
 }
