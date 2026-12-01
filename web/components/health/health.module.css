@@ -1,0 +1,235 @@
+/* Health panel and degraded badge (DV-075). Tokens only. Neutral styling: gold stays with ghosts
+   (DESIGN-BRIEF rule 2). States always carry a shape cue as well as a color (rule 4):
+   ok = solid dot, slow = half-filled dot, down = hollow diamond, not measured = dashed ring. */
+
+.panel {
+  display: grid;
+  gap: var(--dv-s3);
+  padding: var(--dv-s3) var(--dv-s4);
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius);
+  background: var(--dv-surface);
+  color: var(--dv-text);
+  font: 400 var(--dv-text-sm) var(--dv-font-body);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--dv-s2);
+}
+
+.title {
+  margin: 0;
+  font: 600 var(--dv-text-md) var(--dv-font-body);
+}
+
+.demo {
+  padding: 0 var(--dv-s2);
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius-sm);
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-xs);
+}
+
+.demo[data-state="live"] {
+  border-color: var(--dv-active);
+}
+
+.list {
+  display: grid;
+  gap: var(--dv-s2);
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--dv-s3);
+}
+
+.label {
+  color: var(--dv-text-2);
+}
+
+.value {
+  display: flex;
+  gap: var(--dv-s2);
+  margin: 0;
+  text-align: end;
+}
+
+.num {
+  font-feature-settings: var(--dv-num);
+}
+
+.muted {
+  margin: 0;
+  color: var(--dv-text-2);
+}
+
+.note {
+  margin: 0;
+  color: var(--dv-withdrawn);
+  font-size: var(--dv-text-xs);
+}
+
+/* ---- state marks */
+
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dv-s1);
+}
+
+.mark {
+  display: inline-block;
+  flex: none;
+  width: var(--dv-s2);
+  height: var(--dv-s2);
+  border: thin dashed var(--dv-text-3);
+  border-radius: 50%;
+}
+
+.level[data-level="ok"] > .mark,
+.badge[data-level="ok"] > .mark {
+  border: thin solid var(--dv-active);
+  background: var(--dv-active);
+}
+
+.level[data-level="slow"] > .mark,
+.badge[data-level="slow"] > .mark {
+  border: thin solid var(--dv-text-2);
+  background: linear-gradient(to right, var(--dv-text-2) 50%, transparent 50%);
+}
+
+.level[data-level="down"] > .mark,
+.badge[data-level="down"] > .mark {
+  border: medium solid var(--dv-withdrawn);
+  border-radius: 0;
+  transform: rotate(45deg) scale(0.8);
+}
+
+.level[data-level="ok"],
+.badge[data-level="ok"] {
+  color: var(--dv-text);
+}
+
+.level[data-level="slow"],
+.badge[data-level="slow"] {
+  color: var(--dv-text-2);
+}
+
+.level[data-level="down"],
+.badge[data-level="down"] {
+  color: var(--dv-withdrawn);
+}
+
+/* ---- usage meter */
+
+.meter {
+  display: grid;
+  gap: var(--dv-s1);
+  padding-top: var(--dv-s3);
+  border-top: thin solid var(--dv-line-soft);
+}
+
+.meterHead,
+.meterFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--dv-s2);
+  color: var(--dv-text-2);
+}
+
+.meterHead {
+  color: var(--dv-text);
+}
+
+.track {
+  height: var(--dv-s2);
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius-sm);
+  background: var(--dv-surface-2);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--dv-active);
+  transition: inline-size var(--dv-t-approve) var(--dv-ease);
+}
+
+/* near the cap: striped fill as the shape cue; at capacity: the withdrawn color, full */
+.meter[data-state="near_cap"] .fill {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--dv-active) 0 var(--dv-s1),
+    var(--dv-surface-2) var(--dv-s1) var(--dv-s2)
+  );
+}
+
+.meter[data-state="at_capacity"] .fill {
+  background: var(--dv-withdrawn);
+}
+
+/* ---- degraded badge */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dv-s2);
+  padding: var(--dv-s1) var(--dv-s3);
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius-sm);
+  background: var(--dv-surface);
+  font: 500 var(--dv-text-xs) var(--dv-font-body);
+  white-space: nowrap;
+}
+
+button.badge {
+  cursor: pointer;
+}
+
+.badge[data-level="down"] {
+  border-color: var(--dv-withdrawn);
+}
+
+.badge:focus-visible,
+.toggle:focus-visible {
+  outline: medium solid var(--dv-text);
+  outline-offset: 0.125rem;
+}
+
+/* ---- drawer toggle */
+
+.toggleWrap {
+  display: grid;
+  gap: var(--dv-s2);
+  margin-bottom: var(--dv-s4);
+}
+
+.toggleBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dv-s2);
+}
+
+.toggle {
+  background: transparent;
+  border: thin solid var(--dv-line);
+  border-radius: var(--dv-radius-sm);
+  color: var(--dv-text-2);
+  padding: var(--dv-s1) var(--dv-s3);
+  font: 500 var(--dv-text-xs) var(--dv-font-body);
+  cursor: pointer;
+}
+
+.toggle:hover {
+  border-color: var(--dv-text-2);
+  color: var(--dv-text);
+}

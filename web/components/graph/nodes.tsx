@@ -75,25 +75,28 @@ const GHOST_NOTE: Record<GhostNodeData["ghost"]["kind"], string> = {
 /**
  * A pending ghost: dashed gold outline, translucent fill, slow breathing pulse (none under
  * reduced motion), a "v4 ?" badge and a gold confidence bar. A cancellation also strikes its
- * title with a dashed line; competing ghosts carry a "competing 1 of 2" marker.
+ * title with a dashed line; competing ghosts carry a "competing 1 of 2" marker. Once the adversary
+ * has challenged the proposal (DV-070) the meta line says so and the tooltip carries the challenge.
  */
 export function GhostNode({ data }: NodeProps<GhostFlowNode>) {
   const { ghost, title, proposedVersion, competing } = data;
   const note = GHOST_NOTE[ghost.kind];
   const target = ghost.target_decision_id ? ` of ${ghost.target_decision_id} v${ghost.base_version}` : "";
   const rivals = competing ? `, competing with ${competing.with.length} other proposal${competing.with.length > 1 ? "s" : ""}` : "";
+  const challenge = ghost.adversary_challenge ?? null;
   const classes = ["dv-node", "dv-ghost", `dv-ghost--${ghost.kind}`, competing ? "dv-ghost--competing" : ""];
   return (
     <div
       className={classes.join(" ").trim()}
-      title={`${note}${target}: ${ghost.proposed_text} (confidence ${percent(ghost.confidence)})`}
-      aria-label={`${title}, ${note}${target}, version ${proposedVersion} pending${rivals}`}
+      title={`${note}${target}: ${ghost.proposed_text} (confidence ${percent(ghost.confidence)})${challenge ? `\nChallenge: ${challenge}` : ""}`}
+      aria-label={`${title}, ${note}${target}, version ${proposedVersion} pending${rivals}${challenge ? `, challenged: ${challenge}` : ""}`}
     >
       <Handle type="target" position={Position.Left} className="dv-handle" isConnectable={false} />
       <div className="dv-node__title">{title}</div>
       <div className="dv-node__meta">
         <span className="dv-node__ver dv-ghost__ver">v{proposedVersion} ?</span>
         <span>· {competing ? "competing" : note.replace("proposed ", "")}</span>
+        {challenge && <span className="dv-ghost__challenged">· challenged</span>}
       </div>
       {competing && (
         <span className="dv-ghost__compete" aria-hidden="true">

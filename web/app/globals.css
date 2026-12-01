@@ -1,8 +1,86 @@
-html,
-body {
-  margin: 0;
-  background: var(--dv-bg);
-  color: var(--dv-text);
-  font-family: var(--dv-font-body);
-  font-size: var(--dv-text-md);
+/* The app's base layer. design/tokens.css (imported as-is by app/layout.tsx) holds every value;
+   this file maps those variables into Tailwind's theme so utilities like `bg-surface`,
+   `text-text-2`, `p-s4` and `font-display` resolve to the tokens and nothing else.
+   The default palette is cleared (`--color-*: initial`), so `bg-red-500` simply does not exist.
+   `npm run lint:tokens` fails on raw colors or px anywhere in app/ or components/. */
+@import "tailwindcss";
+
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--dv-bg);
+  --color-surface: var(--dv-surface);
+  --color-surface-2: var(--dv-surface-2);
+  --color-line: var(--dv-line);
+  --color-line-soft: var(--dv-line-soft);
+  --color-text: var(--dv-text);
+  --color-text-2: var(--dv-text-2);
+  --color-text-3: var(--dv-text-3);
+  --color-gold: var(--dv-gold);
+  --color-gold-soft: var(--dv-gold-soft);
+  --color-gold-glow: var(--dv-gold-glow);
+  --color-active: var(--dv-active);
+  --color-superseded: var(--dv-superseded);
+  --color-withdrawn: var(--dv-withdrawn);
+  --color-rejected: var(--dv-rejected);
+  --color-expired: var(--dv-expired);
+  --color-team-engineering: var(--dv-team-engineering);
+  --color-team-product: var(--dv-team-product);
+  --color-team-marketing: var(--dv-team-marketing);
+  --color-team-finance: var(--dv-team-finance);
+
+  --font-*: initial;
+  --font-display: var(--dv-font-display);
+  --font-body: var(--dv-font-body);
+
+  --text-xs: var(--dv-text-xs);
+  --text-sm: var(--dv-text-sm);
+  --text-md: var(--dv-text-md);
+  --text-lg: var(--dv-text-lg);
+  --text-xl: var(--dv-text-xl);
+
+  --spacing-s1: var(--dv-s1);
+  --spacing-s2: var(--dv-s2);
+  --spacing-s3: var(--dv-s3);
+  --spacing-s4: var(--dv-s4);
+  --spacing-s5: var(--dv-s5);
+  --spacing-s6: var(--dv-s6);
+
+  --radius-dv: var(--dv-radius);
+  --radius-dv-sm: var(--dv-radius-sm);
+
+  --ease-dv: var(--dv-ease);
+
+  /* Layout breakpoints (DESIGN-BRIEF "Layout"): below 900 the graph is read-only, the drawer a
+     bottom sheet and the chat a full-screen layer. */
+  --breakpoint-desk: 56.25rem; /* 900 */
+}
+
+/* next/font (app/layout.tsx) self-hosts Fraunces and Instrument Sans and exposes them as
+   --font-fraunces / --font-instrument; the token stacks keep their Georgia / system-ui fallbacks. */
+:root {
+  --dv-font-display: var(--font-fraunces, "Fraunces"), Georgia, serif;
+  --dv-font-body: var(--font-instrument, "Instrument Sans"), system-ui, sans-serif;
+}
+
+@layer base {
+  /* The root font size stays the browser's 16 so rem sizes match the mock (18.75rem = 300);
+     body text is --dv-text-md. */
+  html,
+  body {
+    margin: 0;
+    background: var(--dv-bg);
+    color: var(--dv-text);
+    font-family: var(--dv-font-body);
+  }
+
+  body {
+    font-size: var(--dv-text-md);
+    line-height: 1.45;
+    font-feature-settings: var(--dv-num);
+  }
+
+  /* Preflight resets buttons to inherit; keep the pointer the mock uses. */
+  button:not(:disabled) {
+    cursor: pointer;
+  }
 }

@@ -3,6 +3,7 @@
    color, and gold appears only on ghosts (dashed outline, ghost edge, confidence bar, badge). */
 
 .dv-graph {
+  --dv-stroke: calc(var(--dv-s1) * 0.375);
   position: relative;
   width: 100%;
   height: 100%;
@@ -17,11 +18,12 @@
 }
 
 .dv-graph .react-flow {
-  --xy-background-color: var(--dv-bg);
+  --xy-background-color: transparent;
   --xy-node-border-radius: var(--dv-radius);
   --xy-edge-stroke: var(--dv-line);
   --xy-attribution-background-color: transparent;
-  background: var(--dv-bg);
+  /* The stage behind (Workspace) carries the mock's radial glow; the canvas stays see-through. */
+  background: transparent;
 }
 
 .dv-graph .react-flow__attribution a {
@@ -39,14 +41,11 @@
   width: 100%;
   height: 100%;
   border-top: thin solid var(--dv-line-soft);
-  background: var(--dv-surface);
-  border-radius: var(--dv-radius-sm);
-  opacity: 0.55;
 }
 
 .dv-lane__label {
   display: block;
-  padding: var(--dv-s4) var(--dv-s4);
+  padding: var(--dv-s3) var(--dv-s4);
   color: var(--dv-text-2);
   font-size: var(--dv-text-xs);
   font-weight: 500;
@@ -71,7 +70,7 @@
   border-left-style: dashed;
 }
 
-/* Version node card. */
+/* Version node card. Outlines are 1.5 wide like the mock's cards (a token fraction, not px). */
 .dv-node {
   position: relative;
   box-sizing: border-box;
@@ -83,7 +82,7 @@
   gap: var(--dv-s1);
   padding: 0 var(--dv-s3);
   background: var(--dv-surface);
-  border: thin solid var(--dv-line);
+  border: var(--dv-stroke) solid var(--dv-line);
   border-radius: var(--dv-radius);
   color: var(--dv-text);
   font-family: var(--dv-font-body);
@@ -129,7 +128,7 @@
 
 /* active: solid outline in the active color, "active" note, confidence bar when known */
 .dv-node--active {
-  border: medium solid var(--dv-active);
+  border: var(--dv-stroke) solid var(--dv-active);
 }
 
 /* superseded: thin outline, faded text, "replaced by" note (dotted supersedes edge) */
@@ -139,7 +138,7 @@
 }
 .dv-node--superseded .dv-node__title,
 .dv-node--superseded .dv-node__meta {
-  opacity: 0.7;
+  opacity: 0.55;
 }
 .dv-node--superseded .dv-node__note {
   color: var(--dv-superseded);
@@ -162,7 +161,7 @@
 /* ghost (pending): dashed gold outline, translucent fill, slow breathing pulse */
 .dv-ghost {
   background: var(--dv-gold-soft);
-  border: medium dashed var(--dv-gold);
+  border: var(--dv-stroke) dashed var(--dv-gold);
   box-shadow: 0 0 var(--dv-s3) var(--dv-gold-glow);
   animation:
     dv-ghost-in var(--dv-t-ghost-in) var(--dv-ease) both,
@@ -195,6 +194,11 @@
   font-feature-settings: var(--dv-num);
   line-height: 1.4;
 }
+/* adversary challenge (DV-070): a marker on the meta line; the text is in the tooltip and chat */
+.dv-ghost__challenged {
+  color: var(--dv-gold);
+  font-style: italic;
+}
 .dv-ghost--competing .dv-node__title {
   padding-right: var(--dv-s6);
 }
@@ -221,8 +225,11 @@
   }
 }
 
+/* selected: white 2-wide outline (DESIGN-BRIEF rule 4) */
 .react-flow__node.selected .dv-node {
-  outline: medium solid var(--dv-text);
+  border-color: var(--dv-text);
+  outline: calc(var(--dv-s1) / 2) solid var(--dv-text);
+  outline-offset: calc(var(--dv-s1) / -2);
 }
 
 .dv-handle {

@@ -21,7 +21,8 @@ from dv_api import health
 from dv_api.config import load_config
 from dv_api.db.migrate import migrate
 from dv_api.main import app
-from dv_api.memory import BankConfig, InMemoryMemoryLayer
+from dv_api.memory import BankConfig, InMemoryMemoryLayer, metrics
+from dv_api.outbox import redis_client
 from dv_api.seed import load_moment, load_seed
 from dv_api.usage import usage_from_spend
 
@@ -264,6 +265,69 @@ def test_usage_thresholds() -> None:
 # ---------------------------------------------------------------- /health
 
 
+def _clear_memory_metrics() -> None:
+    sync = redis_client()
+    sync.delete(metrics.CALLS_KEY, metrics.RECALL_KEY)
+    sync.close()
+
+
+def _model_call(db: psycopg.Connection, sandbox_id: uuid.UUID, *, failed: bool) -> uuid.UUID:
+    message_id = _message(db, sandbox_id, "failed" if failed else "processed")
+    tokens = 0 if failed else 900
+    db.execute(
+        "INSERT INTO usage_ledger (sandbox_id, message_id, kind, tokens_in, tokens_out, counted)"
+        " VALUES (%s, %s, 'classify', %s, %s, %s)",
+        (sandbox_id, message_id, tokens, tokens // 9, not failed),
+    )
+    return message_id
+
+
+def test_health_model_provider_follows_recent_calls(
+    client: ContractClient, db: psycopg.Connection, visitor: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    _, sandbox_id = visitor
+    assert "model_provider" not in client.get(f"{V1}/health").json()  # no call yet
+
+    _model_call(db, sandbox_id, failed=False)
+    assert client.get(f"{V1}/health").json()["model_provider"] == "ok"
+
+    failed = _model_call(db, sandbox_id, failed=True)
+    assert client.get(f"{V1}/health").json()["model_provider"] == "down"
+
+    db.execute(
+        "INSERT INTO dead_letters (sandbox_id, message_id, task, error)"
+        " VALUES (%s, %s, 'dv.process_message', 'ModelCallError: timeout: read timed out')",
+        (sandbox_id, failed),
+    )
+    assert client.get(f"{V1}/health").json()["model_provider"] == "slow"
+
+    _model_call(db, sandbox_id, failed=False)  # answering again, but a failure is recent
+    assert client.get(f"{V1}/health").json()["model_provider"] == "slow"
+
+    db.execute("UPDATE usage_ledger SET created_at = now() - interval '1 hour'")
+    _model_call(db, sandbox_id, failed=False)
+    assert client.get(f"{V1}/health").json()["model_provider"] == "ok"
+
+
+def test_health_reports_hindsight_calls_and_recall_latency(
+    client: ContractClient, memory: InMemoryMemoryLayer
+) -> None:
+    _clear_memory_metrics()
+    recorder = metrics.Recorder(redis_client())
+    timed = metrics.InstrumentedMemoryLayer(memory, recorder)
+    timed.recall_candidates("dv-seed", query="launch date")
+    timed.ready()  # the health probe is not counted
+    now = time.time()
+    for ms in (40, 80, 120):
+        recorder.record("recall_candidates", ms / 1000, now=now)
+    recorder.record("recall_candidates", 9.0, now=now - 2 * metrics.WINDOW_SECONDS)  # too old
+
+    body = client.get(f"{V1}/health").json()
+    assert body["hindsight_calls"] == 4
+    assert body["recall_p95_ms"] == 120
+    _clear_memory_metrics()
+
+
 def test_health_when_everything_answers(
     client: ContractClient, db: psycopg.Connection, visitor: tuple[uuid.UUID, uuid.UUID]
 ) -> None:
@@ -282,6 +346,7 @@ def test_health_when_everything_answers(
     flagged = db.execute(
         "SELECT count(*) FROM decision_evidence WHERE sandbox_id = %s", (sandbox_id,)
     ).fetchone()[0]  # type: ignore[index]
+    _clear_memory_metrics()
 
     body = client.get(f"{V1}/health").json()
     assert body == {
@@ -290,6 +355,7 @@ def test_health_when_everything_answers(
         "queue_depth": 2,
         "p95_latency_ms": 1500,
         "reconciliation_flags": flagged,
+        "hindsight_calls": 0,
     }
 
 
@@ -319,8 +385,9 @@ def test_health_rests_when_postgres_is_unreachable(
     client: ContractClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none")
+    _clear_memory_metrics()
     body = client.get(f"{V1}/health").json()
-    assert body == {"demo_state": "resting", "memory_layer": "ok"}
+    assert body == {"demo_state": "resting", "memory_layer": "ok", "hindsight_calls": 0}
 
 
 def test_health_rests_without_redis(client: ContractClient) -> None:
