@@ -1,0 +1,752 @@
+{
+  "decisions": [
+    {
+      "decision_id": "D-001",
+      "title": "Hosting and database",
+      "team": "engineering",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-03"
+    },
+    {
+      "decision_id": "D-002",
+      "title": "Platform scope for v1",
+      "team": "product",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-02"
+    },
+    {
+      "decision_id": "D-003",
+      "title": "Billing vendor",
+      "team": "finance",
+      "status": "superseded",
+      "current_version": 1,
+      "owner_id": "P-04"
+    },
+    {
+      "decision_id": "D-004",
+      "title": "Public launch date",
+      "team": "product",
+      "status": "active",
+      "current_version": 3,
+      "owner_id": "P-02"
+    },
+    {
+      "decision_id": "D-005",
+      "title": "Brand name",
+      "team": "marketing",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-05"
+    },
+    {
+      "decision_id": "D-006",
+      "title": "SSO providers",
+      "team": "engineering",
+      "status": "active",
+      "current_version": 2,
+      "owner_id": "P-03"
+    },
+    {
+      "decision_id": "D-007",
+      "title": "Launch pricing",
+      "team": "finance",
+      "status": "active",
+      "current_version": 2,
+      "owner_id": "P-04"
+    },
+    {
+      "decision_id": "D-008",
+      "title": "Launch announcement timing",
+      "team": "marketing",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-05"
+    },
+    {
+      "decision_id": "D-009",
+      "title": "Release cadence",
+      "team": "engineering",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-03"
+    },
+    {
+      "decision_id": "D-010",
+      "title": "Closed beta size",
+      "team": "product",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-02"
+    },
+    {
+      "decision_id": "D-011",
+      "title": "Transactional email",
+      "team": "engineering",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-06"
+    },
+    {
+      "decision_id": "D-012",
+      "title": "Blog cadence",
+      "team": "marketing",
+      "status": "active",
+      "current_version": 2,
+      "owner_id": "P-05"
+    },
+    {
+      "decision_id": "D-013",
+      "title": "Hiring plan",
+      "team": "finance",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-04"
+    },
+    {
+      "decision_id": "D-014",
+      "title": "Launch-day on-call",
+      "team": "engineering",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-03"
+    },
+    {
+      "decision_id": "D-015",
+      "title": "Free tier",
+      "team": "product",
+      "status": "withdrawn",
+      "current_version": 2,
+      "owner_id": "P-02"
+    },
+    {
+      "decision_id": "D-016",
+      "title": "Billing vendor switch",
+      "team": "finance",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-04"
+    },
+    {
+      "decision_id": "D-017",
+      "title": "Launch webinars",
+      "team": "marketing",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-05"
+    },
+    {
+      "decision_id": "D-018",
+      "title": "Customer support setup",
+      "team": "product",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-02"
+    },
+    {
+      "decision_id": "D-019",
+      "title": "Error tracking",
+      "team": "engineering",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-06"
+    },
+    {
+      "decision_id": "D-020",
+      "title": "Annual discount",
+      "team": "marketing",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-05"
+    },
+    {
+      "decision_id": "D-021",
+      "title": "Cloud budget",
+      "team": "finance",
+      "status": "active",
+      "current_version": 2,
+      "owner_id": "P-04"
+    },
+    {
+      "decision_id": "D-022",
+      "title": "Data retention",
+      "team": "engineering",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-03"
+    },
+    {
+      "decision_id": "D-023",
+      "title": "Onboarding flow",
+      "team": "product",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-07"
+    },
+    {
+      "decision_id": "D-024",
+      "title": "Free trial",
+      "team": "product",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-02"
+    },
+    {
+      "decision_id": "D-025",
+      "title": "Partner program",
+      "team": "marketing",
+      "status": "active",
+      "current_version": 1,
+      "owner_id": "P-05"
+    }
+  ],
+  "versions": [
+    {
+      "decision_id": "D-001",
+      "version": 1,
+      "kind": "created",
+      "text": "Run on managed Postgres in a single US region; no multi-region before launch.",
+      "confidence": null,
+      "author_id": "P-03",
+      "source_message_id": null,
+      "source_quote": "Single region, managed Postgres. Multi-region is a post-launch problem.",
+      "created_at": "2026-06-07T00:00:00Z"
+    },
+    {
+      "decision_id": "D-002",
+      "version": 1,
+      "kind": "created",
+      "text": "Version 1 is web only; there is no mobile app at launch.",
+      "confidence": null,
+      "author_id": "P-02",
+      "source_message_id": null,
+      "source_quote": "Web only for v1. Mobile can wait until we see how people actually use it.",
+      "created_at": "2026-06-13T00:00:00Z"
+    },
+    {
+      "decision_id": "D-003",
+      "version": 1,
+      "kind": "created",
+      "text": "Use Stripe for subscription billing.",
+      "confidence": null,
+      "author_id": "P-04",
+      "source_message_id": null,
+      "source_quote": "Going with Stripe for billing. Everyone on the team already knows it.",
+      "created_at": "2026-06-20T00:00:00Z"
+    },
+    {
+      "decision_id": "D-004",
+      "version": 1,
+      "kind": "created",
+      "text": "Public launch is targeted for January 20.",
+      "confidence": null,
+      "author_id": "P-02",
+      "source_message_id": null,
+      "source_quote": "Let's lock the public launch for January 20. I'll own the date.",
+      "created_at": "2026-06-25T00:00:00Z"
+    },
+    {
+      "decision_id": "D-004",
+      "version": 2,
+      "kind": "revised",
+      "text": "Public launch moved to February 10.",
+      "confidence": null,
+      "author_id": "P-02",
+      "source_message_id": null,
+      "source_quote": "SSO is slipping, so launch moves to Feb 10.",
+      "created_at": "2026-08-14T00:00:00Z"
+    },
+    {
+      "decision_id": "D-004",
+      "version": 3,
+      "kind": "revised",
+      "text": "Public launch moved to February 24.",
+      "confidence": null,
+      "author_id": "P-02",
+      "source_message_id": null,
+      "source_quote": "Security review needs another two weeks. Feb 24 it is, and I mean it this time.",
+      "created_at": "2026-10-18T00:00:00Z"
+    },
+    {
+      "decision_id": "D-005",
+      "version": 1,
+      "kind": "created",
+      "text": "Keep the Tidewell name; no rename before launch.",
+      "confidence": null,
+      "author_id": "P-05",
+      "source_message_id": null,
+      "source_quote": "We keep the name. Rename talk can wait until after launch.",
+      "created_at": "2026-07-05T00:00:00Z"
+    },
+    {
+      "decision_id": "D-006",
+      "version": 1,
+      "kind": "created",
+      "text": "SSO ships in v1 for both Google and Microsoft.",
+      "confidence": null,
+      "author_id": "P-03",
+      "source_message_id": null,
+      "source_quote": "SSO in v1, Google and Microsoft both. Enterprise buyers will ask on the first call.",
+      "created_at": "2026-07-09T00:00:00Z"
+    },
+    {
+      "decision_id": "D-006",
+      "version": 2,
+      "kind": "revised",
+      "text": "SSO in v1 supports Google only; Microsoft follows after launch.",
+      "confidence": null,
+      "author_id": "P-03",
+      "source_message_id": null,
+      "source_quote": "Microsoft SSO is the long pole. Google only for v1, Microsoft right after.",
+      "created_at": "2026-08-16T00:00:00Z"
+    },
+    {
+      "decision_id": "D-007",
+      "version": 1,
+      "kind": "created",
+      "text": "The Pro plan is priced at $12 per seat per month at launch.",
+      "confidence": null,
+      "author_id": "P-04",
+      "source_message_id": null,
+      "source_quote": "Pro at $12 per seat per month for launch. Simple and easy to remember.",
+      "created_at": "2026-07-15T00:00:00Z"
+    },
+    {
+      "decision_id": "D-007",
+      "version": 2,
+      "kind": "revised",
+      "text": "The Pro plan is priced at $15 per seat per month at launch.",
+      "confidence": null,
+      "author_id": "P-04",
+      "source_message_id": null,
+      "source_quote": "The margins don't work at $12. Going to $15 per seat.",
+      "created_at": "2026-09-18T00:00:00Z"
+    },
+    {
+      "decision_id": "D-008",
+      "version": 1,
+      "kind": "created",
+      "text": "The launch announcement goes out two weeks before launch day.",
+      "confidence": null,
+      "author_id": "P-05",
+      "source_message_id": null,
+      "source_quote": "Announcement goes out two weeks ahead of launch so press has time to prep.",
+      "created_at": "2026-07-20T00:00:00Z"
+    },
+    {
+      "decision_id": "D-009",
+      "version": 1,
+      "kind": "created",
+      "text": "Ship a release every Thursday.",
+      "confidence": null,
+      "author_id": "P-03",
+      "source_message_id": null,
+      "source_quote": "Thursday release train, no exceptions unless it's a hotfix.",
+      "created_at": "2026-07-25T00:00:00Z"
+    },
+    {
+      "decision_id": "D-010",
+      "version": 1,
+      "kind": "created",
+      "text": "The closed beta opens to 50 teams.",
+      "confidence": null,
+      "author_id": "P-02",
+      "source_message_id": null,
+      "source_quote": "Closed beta with 50 teams. Enough signal, not enough to drown support.",
+      "created_at": "2026-07-30T00:00:00Z"
+    },
+    {
+      "decision_id": "D-011",
+      "version": 1,
+      "kind": "created",
+      "text": "Send transactional email through Postmark.",
+      "confidence": null,
+      "author_id": "P-06",
+      "source_message_id": null,
+      "source_quote": "Postmark for transactional email. Deliverability is what we need.",
+      "created_at": "2026-08-06T00:00:00Z"
+    },
+    {
+      "decision_id": "D-012",
+      "version": 1,
+      "kind": "created",
+      "text": "Publish two blog posts per week until launch.",
+      "confidence": null,
+      "author_id": "P-05",
+      "source_message_id": null,
+      "source_quote": "Two posts a week until launch. We need the search traffic.",
+      "created_at": "2026-08-12T00:00:00Z"
+    },
+    {
+      "decision_id": "D-012",
+      "version": 2,
+      "kind": "revised",
+      "text": "Publish one blog post per week and move the freed budget to webinars.",
+      "confidence": null,
+      "author_id": "P-05",
+      "source_message_id": null,
+      "source_quote": "One post a week is enough. Moving that budget to webinars.",
+      "created_at": "2026-10-13T00:00:00Z"
+    },
+    {
+      "decision_id": "D-013",
+      "version": 1,
+      "kind": "created",
+      "text": "Hiring freeze until launch; up to two engineering contractors are allowed.",
+      "confidence": null,
+      "author_id": "P-04",
+      "source_message_id": null,
+      "source_quote": "Hiring freeze until launch. Two engineering contractors are fine if we need them.",
+      "created_at": "2026-08-19T00:00:00Z"
+    },
+    {
+      "decision_id": "D-014",
+      "version": 1,
+      "kind": "created",
+      "text": "Two engineers are on call for the 24 hours after launch.",
+      "confidence": null,
+      "author_id": "P-03",
+      "source_message_id": null,
+      "source_quote": "Launch day on-call is two engineers for the first 24 hours.",
+      "created_at": "2026-08-26T00:00:00Z"
+    },
+    {
+      "decision_id": "D-015",
+      "version": 1,
+      "kind": "created",
+      "text": "Offer a free tier with 3 seats and 100 items.",
+      "confidence": null,
+      "author_id": "P-02",
+      "source_message_id": null,
+      "source_quote": "Free tier: 3 seats, 100 items. It will drive signups.",
+      "created_at": "2026-09-01T00:00:00Z"
+    },
+    {
+      "decision_id": "D-015",
+      "version": 2,
+      "kind": "withdrawn",
+      "text": "Withdrawn: the free tier is dropped in favor of a 14-day trial.",
+      "confidence": null,
+      "author_id": "P-02",
+      "source_message_id": null,
+      "source_quote": "Scrap the free tier. Support load would eat us alive. Trial instead.",
+      "created_at": "2026-11-02T00:00:00Z"
+    },
+    {
+      "decision_id": "D-016",
+      "version": 1,
+      "kind": "created",
+      "text": "Switch billing from Stripe to Paddle so EU VAT is handled for us.",
+      "confidence": null,
+      "author_id": "P-04",
+      "source_message_id": null,
+      "source_quote": "Paddle handles VAT as merchant of record. Switching from Stripe.",
+      "created_at": "2026-09-13T00:00:00Z"
+    },
+    {
+      "decision_id": "D-017",
+      "version": 1,
+      "kind": "created",
+      "text": "Run three webinars in the launch month.",
+      "confidence": null,
+      "author_id": "P-05",
+      "source_message_id": null,
+      "source_quote": "Three webinars in launch month. Product, security, and a customer panel.",
+      "created_at": "2026-09-23T00:00:00Z"
+    },
+    {
+      "decision_id": "D-018",
+      "version": 1,
+      "kind": "created",
+      "text": "Support runs from a shared inbox with a one business day response target.",
+      "confidence": null,
+      "author_id": "P-02",
+      "source_message_id": null,
+      "source_quote": "Shared inbox for support, one business day response target. No helpdesk tool yet.",
+      "created_at": "2026-09-27T00:00:00Z"
+    },
+    {
+      "decision_id": "D-019",
+      "version": 1,
+      "kind": "created",
+      "text": "Use Sentry for error tracking; no custom tooling.",
+      "confidence": null,
+      "author_id": "P-06",
+      "source_message_id": null,
+      "source_quote": "Sentry for error tracking. We are not building our own.",
+      "created_at": "2026-10-03T00:00:00Z"
+    },
+    {
+      "decision_id": "D-020",
+      "version": 1,
+      "kind": "created",
+      "text": "The pricing page shows a 20 percent discount for annual billing.",
+      "confidence": null,
+      "author_id": "P-05",
+      "source_message_id": null,
+      "source_quote": "Pricing page shows 20 percent off for annual. Nudges people to commit.",
+      "created_at": "2026-10-08T00:00:00Z"
+    },
+    {
+      "decision_id": "D-021",
+      "version": 1,
+      "kind": "created",
+      "text": "Monthly cloud spend is capped at $4,000.",
+      "confidence": null,
+      "author_id": "P-04",
+      "source_message_id": null,
+      "source_quote": "Cloud spend capped at $4,000 a month.",
+      "created_at": "2026-10-15T00:00:00Z"
+    },
+    {
+      "decision_id": "D-021",
+      "version": 2,
+      "kind": "revised",
+      "text": "Monthly cloud spend is capped at $5,500.",
+      "confidence": null,
+      "author_id": "P-04",
+      "source_message_id": null,
+      "source_quote": "Beta traffic is higher than modeled. Raising the cloud cap to $5,500.",
+      "created_at": "2026-11-12T00:00:00Z"
+    },
+    {
+      "decision_id": "D-022",
+      "version": 1,
+      "kind": "created",
+      "text": "Delete a workspace's data 30 days after cancellation.",
+      "confidence": null,
+      "author_id": "P-03",
+      "source_message_id": null,
+      "source_quote": "Data is deleted 30 days after a workspace cancels.",
+      "created_at": "2026-10-23T00:00:00Z"
+    },
+    {
+      "decision_id": "D-023",
+      "version": 1,
+      "kind": "created",
+      "text": "Onboarding is a five-step checklist; there is no in-app tour.",
+      "confidence": null,
+      "author_id": "P-07",
+      "source_message_id": null,
+      "source_quote": "Five-step checklist for onboarding. No in-app tour, they never get finished.",
+      "created_at": "2026-10-28T00:00:00Z"
+    },
+    {
+      "decision_id": "D-024",
+      "version": 1,
+      "kind": "created",
+      "text": "Offer a 14-day Pro trial with no card required.",
+      "confidence": null,
+      "author_id": "P-02",
+      "source_message_id": null,
+      "source_quote": "14-day Pro trial, no card required.",
+      "created_at": "2026-11-04T00:00:00Z"
+    },
+    {
+      "decision_id": "D-025",
+      "version": 1,
+      "kind": "created",
+      "text": "Defer the partner program until after launch.",
+      "confidence": null,
+      "author_id": "P-05",
+      "source_message_id": null,
+      "source_quote": "Partner program waits until after launch. Too many moving parts right now.",
+      "created_at": "2026-11-18T00:00:00Z"
+    }
+  ],
+  "edges": [
+    {
+      "from": "D-016",
+      "to": "D-003",
+      "kind": "supersedes"
+    },
+    {
+      "from": "D-020",
+      "to": "D-007",
+      "kind": "relates"
+    },
+    {
+      "from": "D-024",
+      "to": "D-015",
+      "kind": "relates"
+    },
+    {
+      "from": "D-004",
+      "to": "D-006",
+      "kind": "relates"
+    },
+    {
+      "from": "D-008",
+      "to": "D-004",
+      "kind": "relates"
+    },
+    {
+      "from": "D-014",
+      "to": "D-004",
+      "kind": "relates"
+    },
+    {
+      "from": "D-017",
+      "to": "D-004",
+      "kind": "relates"
+    },
+    {
+      "from": "D-021",
+      "to": "D-001",
+      "kind": "relates"
+    }
+  ],
+  "ghosts": [
+    {
+      "ghost_id": "gh_fxD004revise",
+      "kind": "revision",
+      "target_decision_id": "D-004",
+      "base_version": 3,
+      "message_id": "59776a0f-bee0-58a4-b165-cb9a26a9d64f",
+      "proposed_text": "Public launch moved to March 26.",
+      "proposed_title": null,
+      "proposed_team": null,
+      "confidence": 0.86,
+      "adversary_challenge": null,
+      "candidate_source": "recall",
+      "candidate_matches": [
+        {
+          "decision_id": "D-004",
+          "rank": 1,
+          "current_version": 3
+        },
+        {
+          "decision_id": "D-008",
+          "rank": 2,
+          "current_version": 1
+        },
+        {
+          "decision_id": "D-017",
+          "rank": 3,
+          "current_version": 1
+        }
+      ],
+      "competing_with": [],
+      "status": "pending",
+      "expires_at": "2026-12-02T00:10:00Z"
+    },
+    {
+      "ghost_id": "gh_fxD021cap7k0",
+      "kind": "revision",
+      "target_decision_id": "D-021",
+      "base_version": 2,
+      "message_id": "f4d3de54-4500-5155-9828-dc67d45dae74",
+      "proposed_text": "Monthly cloud spend is capped at $7,000.",
+      "proposed_title": null,
+      "proposed_team": null,
+      "confidence": 0.81,
+      "adversary_challenge": null,
+      "candidate_source": "recall",
+      "candidate_matches": [
+        {
+          "decision_id": "D-021",
+          "rank": 1,
+          "current_version": 2
+        },
+        {
+          "decision_id": "D-001",
+          "rank": 2,
+          "current_version": 1
+        }
+      ],
+      "competing_with": [
+        "gh_fxD021cap6k5"
+      ],
+      "status": "pending",
+      "expires_at": "2026-12-02T00:10:00Z"
+    },
+    {
+      "ghost_id": "gh_fxD021cap6k5",
+      "kind": "revision",
+      "target_decision_id": "D-021",
+      "base_version": 2,
+      "message_id": "1a37d44a-0897-5ada-8a66-446f29189452",
+      "proposed_text": "Monthly cloud spend is capped at $6,500.",
+      "proposed_title": null,
+      "proposed_team": null,
+      "confidence": 0.64,
+      "adversary_challenge": null,
+      "candidate_source": "recall",
+      "candidate_matches": [
+        {
+          "decision_id": "D-021",
+          "rank": 1,
+          "current_version": 2
+        },
+        {
+          "decision_id": "D-001",
+          "rank": 2,
+          "current_version": 1
+        }
+      ],
+      "competing_with": [
+        "gh_fxD021cap7k0"
+      ],
+      "status": "pending",
+      "expires_at": "2026-12-02T00:10:00Z"
+    },
+    {
+      "ghost_id": "gh_fxnewpresskt",
+      "kind": "new_decision",
+      "target_decision_id": null,
+      "base_version": null,
+      "message_id": "ec64ee80-81b6-586d-9f42-1d2887fa0b3f",
+      "proposed_text": "A press kit ships to twelve outlets a week before launch.",
+      "proposed_title": "Launch press kit",
+      "proposed_team": "marketing",
+      "confidence": 0.72,
+      "adversary_challenge": null,
+      "candidate_source": "all_active",
+      "candidate_matches": [
+        {
+          "decision_id": "D-008",
+          "rank": 1,
+          "current_version": 1
+        },
+        {
+          "decision_id": "D-017",
+          "rank": 2,
+          "current_version": 1
+        }
+      ],
+      "competing_with": [],
+      "status": "pending",
+      "expires_at": "2026-12-02T00:10:00Z"
+    },
+    {
+      "ghost_id": "gh_fxD020cancel",
+      "kind": "cancellation",
+      "target_decision_id": "D-020",
+      "base_version": 1,
+      "message_id": "acbdca1e-f9ba-537b-be4b-15e6e5e13d60",
+      "proposed_text": "The annual discount is dropped from the pricing page.",
+      "proposed_title": null,
+      "proposed_team": null,
+      "confidence": 0.77,
+      "adversary_challenge": null,
+      "candidate_source": "recall",
+      "candidate_matches": [
+        {
+          "decision_id": "D-020",
+          "rank": 1,
+          "current_version": 1
+        },
+        {
+          "decision_id": "D-007",
+          "rank": 2,
+          "current_version": 2
+        }
+      ],
+      "competing_with": [],
+      "status": "pending",
+      "expires_at": "2026-12-02T00:10:00Z"
+    }
+  ],
+  "last_event_id": "5-0"
+}
