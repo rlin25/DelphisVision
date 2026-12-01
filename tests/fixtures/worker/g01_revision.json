@@ -1,0 +1,11 @@
+{
+  "case": "G01",
+  "message_text": "Actually, let's push the launch back a month",
+  "note": "The golden example_output as the reply. Hand-written in the recorded-reply format from the golden case; no model was called. Re-record against the live model in DV-081.",
+  "reply": {
+    "text": "{\"label\": \"revision\", \"target_decision_id\": \"D-004\", \"confidence\": 0.78, \"statement\": \"Public launch moved to March 24.\", \"title\": null, \"team\": null}",
+    "tokens_in": 760,
+    "tokens_out": 41,
+    "stop_reason": "end_turn"
+  }
+}

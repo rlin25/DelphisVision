@@ -8,6 +8,7 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "anthropic==2.14.0",
+  "celery[redis]==5.7.0",
   "fastapi==0.162.5",
   "jsonschema==4.26.0",
   "psycopg[binary]==3.2.13",
@@ -24,7 +25,7 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["dv_api", "dv_api.classifier", "dv_api.db", "dv_api.memory"]
+packages = ["dv_api", "dv_api.classifier", "dv_api.db", "dv_api.memory", "dv_api.worker"]
 
 [tool.setuptools.package-data]
 "dv_api.classifier" = ["classifier.schema.json"]
