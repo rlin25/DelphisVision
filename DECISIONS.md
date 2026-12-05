@@ -43,7 +43,7 @@ Two-week Upwork showpiece. One moment must work: a message revises a past decisi
 - **Adversary agent:** one extra model call per ghost node (not per message). Posts a short challenge shown on the ghost. Oracle is seeded and static.
 
 ## Sandbox
-- Free-form box is the default and only mode. No replay button.
+- Free-form box is the default and only mode. There is no scripted replay mode; the header's Replay button (see Design) re-animates the last revision from stored data, with no new chat and no model call.
 - Simulated chat is the public front door. Real Slack adapter exists too (one channel, Events API plus interactivity endpoint).
 - Visitor identity: anonymous cookie session. Per-IP limit on new sessions. Global daily cost cap is the final safety net.
 - Each visitor gets a copy of one fully consolidated seed bank (zero model calls at start) through Hindsight's `clone` endpoint. Fallbacks, in order, if the spike shows clone is slow or lossy: a warm pool of pre-cloned banks, then transfer export and import, then a shared read-only seed with visitor changes kept in Postgres only (see `SPIKE.md`).

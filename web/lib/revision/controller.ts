@@ -4,8 +4,8 @@
 //
 // * A live approval (a decision.* event applied by the store) starts a run at `approve`.
 // * Replay re-runs the last revision from stored data: the store's recent events, or failing
-//   that the newest revised/withdrawn version in the loaded GET /graph snapshot. No POST, no
-//   model call, no fetch of any kind.
+//   that the newest session revision in the loaded GET /graph snapshot, or failing that D-004's
+//   newest seeded revision (the launch-date story). No POST, no model call, no fetch of any kind.
 // * Any other event arriving mid-run cuts the run short: the final state shows at once.
 // * Reduced motion: a run has no steps, so nothing is animated and the state is final at once.
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -54,7 +54,15 @@ export interface RevisionSequence {
   lastRevision: () => RevisionTarget | null;
 }
 
-/** The newest revision in stored data: recent decision events first, then the snapshot's versions. */
+/** The seed's showcase revision chain: Replay pins it when the session has no revision of its own. */
+export const REPLAY_DEFAULT_DECISION = "D-004";
+
+/**
+ * The revision Replay re-runs. In order: the newest decision event received this session; else the
+ * newest revision in the snapshot that came from a chat message (an approved ghost carries the
+ * message it came from, seeded history does not); else the newest revision of D-004, the launch-date
+ * story the demo is built around; else the newest seeded revision of any decision.
+ */
 export function findLastRevision(s: Pick<GraphState, "recentEvents" | "versions">): RevisionTarget | null {
   for (let i = s.recentEvents.length - 1; i >= 0; i--) {
     const e = s.recentEvents[i];
@@ -68,17 +76,25 @@ export function findLastRevision(s: Pick<GraphState, "recentEvents" | "versions"
       return { decisionId: e.payload.decision_id, version: e.payload.version, previousVersion: null };
     }
   }
-  let best: { target: RevisionTarget; at: number } | null = null;
+  type Candidate = { target: RevisionTarget; at: number };
+  let session: Candidate | null = null;
+  let pinned: Candidate | null = null;
+  let any: Candidate | null = null;
+  const newer = (best: Candidate | null, c: Candidate) =>
+    !best || c.at > best.at || (c.at === best.at && c.target.decisionId > best.target.decisionId) ? c : best;
   for (const list of Object.values(s.versions)) {
     for (const v of list) {
       if (v.version < 2 || v.kind === "created") continue;
-      const at = Date.parse(v.created_at);
-      if (!best || at > best.at || (at === best.at && v.decision_id > best.target.decisionId)) {
-        best = { target: { decisionId: v.decision_id, version: v.version, previousVersion: v.version - 1 }, at };
-      }
+      const c: Candidate = {
+        target: { decisionId: v.decision_id, version: v.version, previousVersion: v.version - 1 },
+        at: Date.parse(v.created_at),
+      };
+      if (v.source_message_id) session = newer(session, c);
+      if (v.decision_id === REPLAY_DEFAULT_DECISION) pinned = newer(pinned, c);
+      any = newer(any, c);
     }
   }
-  return best?.target ?? null;
+  return (session ?? pinned ?? any)?.target ?? null;
 }
 
 export function createRevisionSequence(options: RevisionSequenceOptions = {}): RevisionSequence {
