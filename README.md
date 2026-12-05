@@ -129,4 +129,4 @@ Security and tenancy, scale, data quality and integrations are deliberately left
 
 ## License
 
-No license has been chosen yet, so all rights are reserved for now.
+Released under the MIT License. See [`LICENSE`](LICENSE).

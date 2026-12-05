@@ -49,9 +49,30 @@ describe("planSequence", () => {
 });
 
 describe("findLastRevision", () => {
-  it("falls back to the newest revised version in the snapshot", () => {
+  it("pins D-004's newest revision when the session revised nothing", () => {
     const g = createGraphStore();
     g.getState().loadSnapshot(seed);
+    expect(findLastRevision(g.getState())).toEqual({ decisionId: "D-004", version: 3, previousVersion: 2 });
+  });
+
+  it("prefers a session revision in the snapshot over the pinned default", () => {
+    const g = createGraphStore();
+    const versions = [...seed.versions];
+    versions.push({
+      ...seed.versions.find((v) => v.decision_id === "D-012")!,
+      version: 3,
+      kind: "revised",
+      text: "Revised in this session.",
+      source_message_id: "00000000-0000-0000-0000-0000000000aa",
+      created_at: "2026-12-01T00:00:00Z",
+    });
+    g.getState().loadSnapshot({ ...seed, versions });
+    expect(findLastRevision(g.getState())).toEqual({ decisionId: "D-012", version: 3, previousVersion: 2 });
+  });
+
+  it("falls back to the newest seeded revision when D-004 is absent", () => {
+    const g = createGraphStore();
+    g.getState().loadSnapshot({ ...seed, versions: seed.versions.filter((v) => v.decision_id !== "D-004") });
     expect(findLastRevision(g.getState())).toEqual({ decisionId: "D-021", version: 2, previousVersion: 1 });
   });
 
@@ -84,7 +105,7 @@ describe("the sequence controller", () => {
 
   it("Replay steps through every phase and ends at 3.6 s", () => {
     expect(seq.replay()).toBe(true);
-    expect(seq.store.getState().run).toMatchObject({ target: { decisionId: "D-021", version: 2 }, phase: "ghost", replay: true });
+    expect(seq.store.getState().run).toMatchObject({ target: { decisionId: "D-004", version: 3 }, phase: "ghost", replay: true });
     const seen: [number, SequencePhase | null][] = [];
     for (const t of [899, 1, 399, 1, 799, 1, 599, 1, 899, 1]) {
       vi.advanceTimersByTime(t);

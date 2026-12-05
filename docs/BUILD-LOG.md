@@ -134,6 +134,7 @@ This covers PRs #1 to #68. DV-067 (provenance panel) and DV-078 (Hindsight match
 
 **DV-069 Revision animation and Replay** ([#61](https://github.com/rlin25/DelphisVision/pull/61))
 - Replay animates the version already in the store and never rewinds it. The sequence takes exactly 3.6 s. With no revision this session, Replay uses the newest seed revision (D-021 v2). "No replay button" in `DECISIONS.md` was read as "no scripted replay mode".
+- Owner follow-up (2026-12-05): with no revision this session, Replay now pins D-004, the launch-date story; a session revision in the snapshot still wins. `DECISIONS.md` Sandbox now says there is no scripted replay mode, matching Design's Replay button.
 
 ## Epic 7: differentiators and guards
 
@@ -173,7 +174,7 @@ This covers PRs #1 to #68. DV-067 (provenance panel) and DV-078 (Hindsight match
 
 These need the owner: credentials, a live server, a sign-off, or a choice nobody else should make.
 
-- **Choose a license** and add `LICENSE`. None was chosen during the build.
+- ~~**Choose a license**~~ Done 2026-12-05: MIT (`LICENSE`), noted in the README.
 - **Production deploy (DV-080):** follow `deploy/RUNBOOK.md` steps 0 to 12. Set `ACME_EMAIL`. Pin `HINDSIGHT_IMAGE` if Hindsight runs in the stack. Run `make prod-reset-live` after the deploy and before Script B (DV-083).
 - **Slack app (DV-002, DV-044, DV-045, DV-050):** set `SLACK_SIGNING_SECRET`, `SLACK_BOT_TOKEN` and `SLACK_CHANNEL_ID`. Set the Events URL to `https://richardslin.com/delphisvision/api/v1/slack/events` and the Interactivity Request URL to `https://richardslin.com/delphisvision/api/v1/slack/interactivity`. The optional `auth.test` startup check was not built.
 - **Seed bank real run (DV-034):** needs `HINDSIGHT_URL` and the key on the server (`make prod-seed-bank`).
@@ -184,6 +185,6 @@ These need the owner: credentials, a live server, a sign-off, or a choice nobody
 - **Synthetic-check alerts (DV-076):** set `DV_ALERT_WEBHOOK_URL`, for example a Slack incoming webhook, in the worker's environment. Until then, alerts are only ERROR log lines.
 - **Day-5 checkpoint (DV-052):** review the recording of Script B steps 1 to 4 and sign off.
 - **Visual review (DV-077, DV-090):** review the usage meter screenshots (`web/docs/screenshots/usage-*.png`) and do the polish pass.
-- **Replay default (DV-069):** with no revision in the session, Replay uses D-021 v2 rather than the launch-date story D-004. Pin it if wanted. `DECISIONS.md` Sandbox ("No replay button") conflicts with its Design section; the build followed Design.
+- ~~**Replay default (DV-069)**~~ Done 2026-12-05: with no revision in the session, Replay pins D-004. `DECISIONS.md` Sandbox now matches its Design section, which keeps the Replay button.
 - **`/live` web route:** the backend side of the Slack owner sandbox is built (ingest, prompts, interactivity, reset). No issue in `TASKS.md` builds the unlisted `/delphisvision/live` page that `ACCEPTANCE.md` Script B watches, and `web/app/` has only the visitor page.
 - **Rehearsals (DV-082):** run Script A with someone new, Script B twice and drills C1 to C12, then revise these docs with what they find.

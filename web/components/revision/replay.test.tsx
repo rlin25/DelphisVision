@@ -52,7 +52,7 @@ beforeEach(async () => {
   graphStore.getState().reset();
   act(() => void graphStore.getState().loadSnapshot(seed));
   render(<App />);
-  await waitFor(() => expect(node("D-021@v2")).toBeTruthy());
+  await waitFor(() => expect(node("D-004@v3")).toBeTruthy());
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -69,15 +69,15 @@ describe("Replay", () => {
     expect(button).toHaveProperty("disabled", false);
     fireEvent.click(button);
 
-    // Step 1: the newest revision (D-021 v2, from the GET /graph snapshot) shows as a ghost.
-    expect(node("D-021@v2")!.classList.contains("dv-seq--ghost")).toBe(true);
-    expect(node("D-021@v1")!.classList.contains("dv-seq-prev")).toBe(true);
+    // Step 1: with no session revision, the pinned D-004 v3 (the launch-date story) shows as a ghost.
+    expect(node("D-004@v3")!.classList.contains("dv-seq--ghost")).toBe(true);
+    expect(node("D-004@v2")!.classList.contains("dv-seq-prev")).toBe(true);
     expect(button.getAttribute("aria-busy")).toBe("true");
 
     act(() => void vi.advanceTimersByTime(900));
-    expect(node("D-021@v2")!.classList.contains("dv-seq--approve")).toBe(true);
+    expect(node("D-004@v3")!.classList.contains("dv-seq--approve")).toBe(true);
     act(() => void vi.advanceTimersByTime(400));
-    expect(node("D-021@v2")!.classList.contains("dv-seq--settle")).toBe(true);
+    expect(node("D-004@v3")!.classList.contains("dv-seq--settle")).toBe(true);
     expect(flashing()).toEqual([false, false, false]);
     act(() => void vi.advanceTimersByTime(1400));
     expect(flashing()).toEqual([true, true, true]);
@@ -86,7 +86,7 @@ describe("Replay", () => {
     act(() => void vi.advanceTimersByTime(1));
 
     // Over at 3.6 s: plain final state, no phase classes, no flash.
-    expect(node("D-021@v2")!.className).not.toMatch(/dv-seq/);
+    expect(node("D-004@v3")!.className).not.toMatch(/dv-seq/);
     expect(flashing()).toEqual([false, false, false]);
     expect(button.hasAttribute("aria-busy")).toBe(false);
 
@@ -99,7 +99,7 @@ describe("Replay", () => {
   it("reduced motion: Replay is instant and shows the final state at once", () => {
     reduced = true;
     fireEvent.click(screen.getByRole("button", { name: /Replay/ }));
-    expect(node("D-021@v2")!.className).not.toMatch(/dv-seq/);
+    expect(node("D-004@v3")!.className).not.toMatch(/dv-seq/);
     expect(flashing()).toEqual([false, false, false]);
     expect(vi.getTimerCount()).toBe(0);
     expect(fetchSpy).not.toHaveBeenCalled();
