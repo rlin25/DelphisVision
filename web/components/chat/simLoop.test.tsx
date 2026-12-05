@@ -166,7 +166,8 @@ describe("sim chat loop (DV-051)", () => {
           proposed_team: null,
           confidence: 0.78,
           competing_with: [],
-          expires_at: "2026-12-02T12:10:00Z",
+          // Ten minutes from now: a fixed past time makes the card expired and Approve disabled.
+          expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
         }),
       );
       await waitFor(() => expect(node(`ghost:${GHOST_ID}`)).toBeTruthy());
