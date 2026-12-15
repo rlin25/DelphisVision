@@ -6,13 +6,13 @@ import type { DetailState } from "../../lib/detail";
 import {
   useDecisionVersions,
   useEvidence,
-  useGraphActions,
   useGraphStore,
   useSelectedDecision,
   useSelection,
 } from "../../lib/store";
 import { evidenceView, sourceRef, type EvidenceView, type HistoryEntry } from "./evidence";
 import { shortDate, STATE_LABEL, versionState } from "./format";
+import { useJump } from "./navigation";
 import styles from "./panels.module.css";
 
 /** "First recorded", "Changed from v3: …", "Withdrew v2": what a version changed from. */
@@ -72,7 +72,8 @@ function LinkEvidence({ view, sourceQuote, speaker }: { view: EvidenceView; sour
  * changed from, its quote with speaker and source message, and the version's evidence from
  * GET /decisions/{id} or the live evidence events (gathering, unavailable, reconciliation flag).
  * Hindsight's observation history follows when there is one; supersedes edges close the panel.
- * Every version and related decision selects what it names.
+ * Every version and related decision jumps to what it names: selects it, opens its details and
+ * pans the graph there, with a "← Back to …" link in the drawer.
  */
 export function ProvenancePanel({ detail }: { detail: DetailState }) {
   const decision = useSelectedDecision();
@@ -81,7 +82,7 @@ export function ProvenancePanel({ detail }: { detail: DetailState }) {
   const live = useEvidence(decision?.decision_id);
   const edges = useGraphStore((s) => s.edges);
   const decisions = useGraphStore((s) => s.decisions);
-  const { select } = useGraphActions();
+  const jump = useJump();
 
   const links = useMemo(() => {
     if (!decision) return [];
@@ -127,7 +128,7 @@ export function ProvenancePanel({ detail }: { detail: DetailState }) {
                 type="button"
                 className={styles.linkButton}
                 aria-current={selection?.version === v.version ? "true" : undefined}
-                onClick={() => select(decision.decision_id, v.version)}
+                onClick={() => jump(decision.decision_id, v.version)}
               >
                 <span className={styles.chainHead}>
                   <span className={styles.num}>v{v.version}</span> · {shortDate(v.created_at)} · {STATE_LABEL[state]}
@@ -169,7 +170,7 @@ export function ProvenancePanel({ detail }: { detail: DetailState }) {
           {links.map((l) => (
             <li key={`${l.label}:${l.other}`}>
               <span className={styles.meta}>{l.label} </span>
-              <button type="button" className={styles.inlineButton} onClick={() => select(l.other)}>
+              <button type="button" className={styles.inlineButton} onClick={() => jump(l.other)}>
                 {decisions[l.other]?.title ?? l.other} <span className={styles.num}>({l.other})</span>
               </button>
             </li>

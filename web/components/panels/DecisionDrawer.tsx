@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { HindsightBelief } from "../hindsight/HindsightBelief";
 import { useDecisionDetail } from "../../lib/detail";
 import { useDecisionVersions, useSelectedDecision, useSelectedVersion } from "../../lib/store";
+import { isActive, useFilter, useView } from "../../lib/view";
+import { BackLink } from "./navigation";
 import { EvidencePanel } from "./EvidencePanel";
 import { STATE_LABEL, TEAM_LABEL, versionState } from "./format";
 import { PeoplePanel } from "./PeoplePanel";
@@ -38,6 +40,8 @@ export function DecisionDrawer({ badge }: { badge?: ReactNode }) {
   const version = useSelectedVersion();
   const versions = useDecisionVersions(decision?.decision_id);
   const detail = useDecisionDetail(decision?.decision_id, decision?.current_version);
+  const filter = useFilter();
+  const toggle = useView((s) => s.toggleFilter);
 
   if (!decision || !version) {
     return (
@@ -52,10 +56,18 @@ export function DecisionDrawer({ badge }: { badge?: ReactNode }) {
   return (
     <div className={styles.drawer} data-testid="decision-drawer" data-decision-id={decision.decision_id}>
       {badge}
+      <BackLink />
       <div className={styles.tags}>
-        <span className={styles.tag} style={{ color: `var(--dv-team-${decision.team})` }}>
+        <button
+          type="button"
+          className={`${styles.tag} ${styles.tagButton}`}
+          style={{ color: `var(--dv-team-${decision.team})` }}
+          aria-pressed={isActive(filter, { kind: "team", team: decision.team })}
+          title={`Highlight ${TEAM_LABEL[decision.team]} decisions`}
+          onClick={() => toggle({ kind: "team", team: decision.team })}
+        >
           {TEAM_LABEL[decision.team]}
-        </span>
+        </button>
         <span className={`${styles.tag} ${styles[`tag_${state}`]}`}>
           {STATE_LABEL[state]} · <span className={styles.num}>v{version.version}</span>
         </span>

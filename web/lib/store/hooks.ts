@@ -72,10 +72,11 @@ export const useHealth = () => useGraphStore((s) => s.health);
 export const useRecentEvents = () => useGraphStore((s) => s.recentEvents);
 
 /** The store's actions (stable references). */
-export function useGraphActions(): Pick<GraphActions, "select" | "showNewVersion" | "dismissNewVersion"> {
+export function useGraphActions(): Pick<GraphActions, "select" | "navigate" | "showNewVersion" | "dismissNewVersion"> {
   return useGraphStore(
     useShallow((s) => ({
       select: s.select,
+      navigate: s.navigate,
       showNewVersion: s.showNewVersion,
       dismissNewVersion: s.dismissNewVersion,
     })),

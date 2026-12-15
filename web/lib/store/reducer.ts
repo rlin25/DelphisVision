@@ -73,7 +73,7 @@ export interface GraphState {
    * or the badge was followed), or a new version that arrived while nothing was selected. `seq`
    * grows with every request so the same target can be focused twice.
    */
-  focus: (Selection & { seq: number }) | null;
+  focus: (Selection & { seq: number; /** A Provenance jump: the shorter pan. */ nav?: boolean }) | null;
   sandboxId: string | null;
   /** Highest version_counter applied (or covered by the snapshot). */
   lastVersionCounter: number;
@@ -451,6 +451,13 @@ export function select(state: GraphState, decisionId: string | null, version?: n
   const nva = state.newVersionAvailable;
   const answered = nva !== null && nva.decisionId === decisionId && v >= nva.version;
   return { ...state, selection: { decisionId, version: v }, newVersionAvailable: answered ? null : nva };
+}
+
+/** Selects `decisionId` at `version` (default: current) and moves the view there (Provenance links). */
+export function navigateTo(state: GraphState, decisionId: string, version?: number): GraphState {
+  const next = select(state, decisionId, version);
+  if (next === state || !next.selection) return state;
+  return { ...next, focus: { ...next.selection, seq: (state.focus?.seq ?? 0) + 1, nav: true } };
 }
 
 /** Follows the badge: selects the version it offers and moves the view there. */

@@ -2,6 +2,11 @@
    Node states (DV-061) follow DESIGN-BRIEF rule 4: every status has a shape cue as well as a
    color, and gold appears only on ghosts (dashed outline, ghost edge, confidence bar, badge). */
 
+/* Provenance jumps pan in about half a second; 0 under reduced motion like every --dv-t-*. */
+:root {
+  --dv-t-nav: var(--dv-t-ghost-in);
+}
+
 .dv-graph {
   --dv-stroke: calc(var(--dv-s1) * 0.375);
   position: relative;
@@ -270,4 +275,45 @@
   stroke: var(--dv-gold);
   stroke-dasharray: 5 5;
   stroke-width: 1.8;
+}
+
+/* Highlight by team or person (FilterBar). Lit nodes keep full strength, owned ones get a ring in
+   the team's color (--dv-match, set on .dv-graph); everything else dims but stays in place. */
+.dv-graph .react-flow__node.dv-dim,
+.dv-graph .react-flow__edge.dv-dim {
+  opacity: 0.18;
+}
+
+.dv-graph .react-flow__node,
+.dv-graph .react-flow__edge {
+  transition: opacity var(--dv-t-approve) var(--dv-ease);
+}
+
+.dv-graph .react-flow__node.dv-match--strong .dv-node {
+  box-shadow:
+    0 0 0 var(--dv-stroke) var(--dv-match),
+    0 0 var(--dv-s4) color-mix(in srgb, var(--dv-match) 35%, transparent);
+}
+
+.dv-graph .react-flow__node.dv-match--light .dv-node {
+  box-shadow: 0 0 0 var(--dv-stroke) color-mix(in srgb, var(--dv-match) 45%, transparent);
+}
+
+/* Lane labels pick the team filter. The lane band itself never takes the pointer. */
+.dv-lane__label {
+  pointer-events: auto;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  font-family: inherit;
+  border-radius: var(--dv-radius-sm);
+}
+
+.dv-lane__label:hover,
+.dv-lane__label:focus-visible {
+  color: var(--dv-text);
+}
+
+.dv-lane__label[aria-pressed="true"] {
+  color: var(--dv-lane-color);
 }

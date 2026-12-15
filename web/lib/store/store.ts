@@ -9,6 +9,7 @@ import {
   drainBuffer,
   initialGraphState,
   loadSnapshot,
+  navigateTo,
   select,
   showNewVersion,
   type ApplyOutcome,
@@ -30,6 +31,8 @@ export interface GraphActions {
   setConnection: (connection: ConnectionState) => void;
   /** Selects a decision at `version` (default: its current version). null clears the selection. */
   select: (decisionId: string | null, version?: number) => void;
+  /** Selects a decision at `version` (default: current) and pans the graph to it. */
+  navigate: (decisionId: string, version?: number) => void;
   /** Moves the selection (and the view) to the version the "new version available" badge offers. */
   showNewVersion: () => void;
   /** Hides the badge without moving the selection. */
@@ -61,6 +64,7 @@ export function createGraphStore(): GraphStore {
       setError: (message) => set({ status: "error", error: message }),
       setConnection: (connection) => set({ connection }),
       select: (decisionId, version) => set(select(data(), decisionId, version)),
+      navigate: (decisionId, version) => set(navigateTo(data(), decisionId, version)),
       showNewVersion: () => set(showNewVersion(data())),
       dismissNewVersion: () => set({ newVersionAvailable: null }),
       reset: () => set({ ...initialGraphState(), connection: "idle" }),

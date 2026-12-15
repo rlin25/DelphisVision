@@ -13,6 +13,8 @@ import {
   useSelection,
 } from "../../lib/store";
 import { useRevisionSequence, useSequenceRun } from "../../lib/revision";
+import { relevance, useFilter } from "../../lib/view";
+import { FilterBar } from "../filter/FilterBar";
 import "../revision/revision.css";
 import { DecisionGraph, type GraphSequence } from "./DecisionGraph";
 import "./graph.css";
@@ -47,8 +49,18 @@ function useFixture(): GraphSnapshot | null | undefined {
  */
 export function GraphPanel({ connection }: { connection?: ConnectOptions } = {}) {
   const fixture = useFixture();
-  if (fixture === undefined) return <div className="dv-graph dv-graph--loading">Loading the graph…</div>;
-  return <ConnectedGraph fixture={fixture} connection={connection} />;
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <FilterBar />
+      <div className="relative min-h-0 flex-1">
+        {fixture === undefined ? (
+          <div className="dv-graph dv-graph--loading">Loading the graph…</div>
+        ) : (
+          <ConnectedGraph fixture={fixture} connection={connection} />
+        )}
+      </div>
+    </div>
+  );
 }
 
 function ConnectedGraph({ fixture, connection }: { fixture: GraphSnapshot | null; connection?: ConnectOptions }) {
@@ -58,6 +70,11 @@ function ConnectedGraph({ fixture, connection }: { fixture: GraphSnapshot | null
   const selection = useSelection();
   const focus = useGraphFocus();
   const { select } = useGraphActions();
+  const filter = useFilter();
+  const highlight = useMemo(
+    () => (filter && snapshot ? { filter, matches: relevance(snapshot, filter) } : null),
+    [filter, snapshot],
+  );
   useRevisionSequence();
   const run = useSequenceRun();
   const sequence = useMemo<GraphSequence | null>(
@@ -73,5 +90,5 @@ function ConnectedGraph({ fixture, connection }: { fixture: GraphSnapshot | null
     );
   }
   if (!snapshot) return <div className="dv-graph dv-graph--loading">Loading the graph…</div>;
-  return <DecisionGraph snapshot={snapshot} selection={selection} onSelectVersion={select} focus={focus} sequence={sequence} />;
+  return <DecisionGraph snapshot={snapshot} selection={selection} onSelectVersion={select} focus={focus} sequence={sequence} highlight={highlight} />;
 }
