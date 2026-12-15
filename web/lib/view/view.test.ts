@@ -39,6 +39,8 @@ describe("filter in the URL", () => {
     expect(filterFromSearch("?team=product")).toEqual({ kind: "team", team: "product" });
     expect(filterFromSearch("?person=elena-rossi")).toEqual({ kind: "person", personId: "P-02" });
     expect(filterFromSearch("?person=P-02")).toEqual({ kind: "person", personId: "P-02" });
+    expect(filterFromSearch("?state=withdrawn")).toEqual({ kind: "state", state: "withdrawn" });
+    expect(filterFromSearch("?state=pending")).toBeNull();
     expect(filterFromSearch("?team=legal")).toBeNull();
     expect(filterFromSearch("?person=nobody")).toBeNull();
     expect(filterFromSearch("")).toBeNull();
@@ -49,7 +51,8 @@ describe("filter in the URL", () => {
       "?fixture=ghosts&person=elena-rossi",
     );
     expect(searchWithFilter("?person=elena-rossi", { kind: "team", team: "marketing" })).toBe("?team=marketing");
-    expect(searchWithFilter("?team=marketing", null)).toBe("");
+    expect(searchWithFilter("?team=marketing", { kind: "state", state: "active" })).toBe("?state=active");
+    expect(searchWithFilter("?state=active", null)).toBe("");
   });
 });
 

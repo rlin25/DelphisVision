@@ -6,7 +6,15 @@ import { useStore } from "zustand";
 import seedFile from "../../../seed/seed.json";
 import type { GraphSnapshot, Team } from "../api/client";
 
-export type Filter = { kind: "team"; team: Team } | { kind: "person"; personId: string };
+/** A version's state as the graph and drawer show it. */
+export type VersionState = "active" | "superseded" | "withdrawn";
+export const STATES: readonly VersionState[] = ["active", "superseded", "withdrawn"];
+
+export type Filter =
+  | { kind: "team"; team: Team }
+  | { kind: "person"; personId: string }
+  /** Every version node in that state (matched per node by the graph, not per decision). */
+  | { kind: "state"; state: VersionState };
 
 /** How strongly a decision matches the filter: owned (or in the team) vs. involved. */
 export type Match = "strong" | "light";
@@ -53,6 +61,7 @@ export function relevance(
   stakeholders: Readonly<Record<string, readonly string[]>> = STAKEHOLDERS,
 ): Map<string, Match> {
   const out = new Map<string, Match>();
+  if (filter.kind === "state") return out;
   if (filter.kind === "team") {
     for (const d of snapshot.decisions) if (d.team === filter.team) out.set(d.decision_id, "strong");
     return out;
@@ -68,12 +77,14 @@ export function relevance(
   return out;
 }
 
-// ---- URL (?team=product or ?person=elena-rossi), under the /delphisvision basePath ----
+// ---- URL (?team=product, ?person=elena-rossi or ?state=active), under the /delphisvision basePath ----
 
 export function filterFromSearch(search: string): Filter | null {
   const q = new URLSearchParams(search);
   const team = q.get("team");
   if (team && (TEAMS as readonly string[]).includes(team)) return { kind: "team", team: team as Team };
+  const state = q.get("state");
+  if (state && (STATES as readonly string[]).includes(state)) return { kind: "state", state: state as VersionState };
   const key = q.get("person")?.toLowerCase();
   if (key) {
     const p = PEOPLE.find((x) => personSlug(x) === key || x.person_id.toLowerCase() === key);
@@ -87,6 +98,8 @@ export function searchWithFilter(search: string, filter: Filter | null): string 
   const q = new URLSearchParams(search);
   q.delete("team");
   q.delete("person");
+  q.delete("state");
+  if (filter?.kind === "state") q.set("state", filter.state);
   if (filter?.kind === "team") q.set("team", filter.team);
   if (filter?.kind === "person") {
     const p = personById(filter.personId);
@@ -124,7 +137,8 @@ const sameFilter = (a: Filter | null, b: Filter | null) =>
   !!a &&
   !!b &&
   ((a.kind === "team" && b.kind === "team" && a.team === b.team) ||
-    (a.kind === "person" && b.kind === "person" && a.personId === b.personId));
+    (a.kind === "person" && b.kind === "person" && a.personId === b.personId) ||
+    (a.kind === "state" && b.kind === "state" && a.state === b.state));
 
 export const samePlace = (a: Place | null | undefined, b: Place | null | undefined) =>
   !!a && !!b && a.decisionId === b.decisionId && a.version === b.version;

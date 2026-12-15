@@ -5,9 +5,10 @@ import { HindsightBelief } from "../hindsight/HindsightBelief";
 import { useDecisionDetail } from "../../lib/detail";
 import { useDecisionVersions, useSelectedDecision, useSelectedVersion } from "../../lib/store";
 import { BackLink } from "./navigation";
+import { StateTag } from "./StateTag";
 import { TeamTag } from "./TeamTag";
 import { EvidencePanel } from "./EvidencePanel";
-import { STATE_LABEL, versionState } from "./format";
+import { versionState } from "./format";
 import { PeoplePanel } from "./PeoplePanel";
 import { ProvenancePanel } from "./ProvenancePanel";
 import styles from "./panels.module.css";
@@ -57,9 +58,7 @@ export function DecisionDrawer({ badge }: { badge?: ReactNode }) {
       <BackLink />
       <div className={styles.tags}>
         <TeamTag team={decision.team} />
-        <span className={`${styles.tag} ${styles[`tag_${state}`]}`}>
-          {STATE_LABEL[state]} · <span className={styles.num}>v{version.version}</span>
-        </span>
+        <StateTag state={state} version={version.version} />
       </div>
       <h2 className={`${styles.title} ${state === "withdrawn" ? styles.struck : ""}`}>{decision.title}</h2>
       <p className={styles.meta}>

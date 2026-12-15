@@ -1,17 +1,19 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { isActive, PEOPLE, personById, TEAMS, useFilter, useView, type Filter, type Person } from "../../lib/view";
+import { isActive, PEOPLE, personById, STATES, TEAMS, useFilter, useView, type Filter, type Person } from "../../lib/view";
 import { useFilterUrlSync } from "../../lib/view/url";
-import { TEAM_LABEL } from "../panels/format";
+import { STATE_LABEL, TEAM_LABEL } from "../panels/format";
 
-const teamColor = (team: Person["team"]): CSSProperties => ({
-  "--dv-chip": team ? `var(--dv-team-${team})` : "var(--dv-text-2)",
-} as CSSProperties);
+/** The chip's dot and active outline: a team color, a state color, or neutral. */
+const chipColor = (color: string): CSSProperties => ({ "--dv-chip": color }) as CSSProperties;
+const teamColor = (team: Person["team"]) => (team ? `var(--dv-team-${team})` : "var(--dv-text-2)");
 
-/** What the active filter is called ("Product", "Elena Rossi"). */
+/** What the active filter is called ("Product", "Elena Rossi", "Active versions"). */
 export function filterLabel(filter: Filter): string {
-  return filter.kind === "team" ? TEAM_LABEL[filter.team] : (personById(filter.personId)?.name ?? filter.personId);
+  if (filter.kind === "team") return TEAM_LABEL[filter.team];
+  if (filter.kind === "state") return `${STATE_LABEL[filter.state]} versions`;
+  return personById(filter.personId)?.name ?? filter.personId;
 }
 
 function Chip({
@@ -19,14 +21,15 @@ function Chip({
   label,
   fullName,
   title,
-  team,
+  color,
 }: {
   filter: Filter;
   label: string;
   /** The accessible name when `label` is shortened (a first name in the desktop row). */
   fullName?: string;
   title?: string;
-  team: Person["team"];
+  /** A CSS color for the dot and active outline. */
+  color: string;
 }) {
   const current = useFilter();
   const toggle = useView((s) => s.toggleFilter);
@@ -37,7 +40,7 @@ function Chip({
       aria-pressed={on}
       aria-label={fullName}
       title={title}
-      style={teamColor(team)}
+      style={chipColor(color)}
       className={`shrink-0 rounded-full border px-s3 py-s1 text-xs whitespace-nowrap transition-colors ${
         on
           ? "border-[var(--dv-chip)] bg-surface-2 text-text"
@@ -56,7 +59,7 @@ function Chips({ wrap }: { wrap?: boolean }) {
     <>
       <div role="group" aria-label="Teams" className={wrap ? "flex flex-wrap gap-s2" : "contents"}>
         {TEAMS.map((team) => (
-          <Chip key={team} filter={{ kind: "team", team }} label={TEAM_LABEL[team]} team={team} />
+          <Chip key={team} filter={{ kind: "team", team }} label={TEAM_LABEL[team]} color={teamColor(team)} />
         ))}
       </div>
       <span aria-hidden="true" className={wrap ? "hidden" : "mx-s1 h-s5 w-px shrink-0 bg-line"} />
@@ -69,7 +72,19 @@ function Chips({ wrap }: { wrap?: boolean }) {
             label={wrap ? p.name : p.name.split(" ")[0]}
             fullName={wrap ? undefined : p.name}
             title={`${p.name}, ${p.role}`}
-            team={p.team}
+            color={teamColor(p.team)}
+          />
+        ))}
+      </div>
+      <span aria-hidden="true" className={wrap ? "hidden" : "mx-s1 h-s5 w-px shrink-0 bg-line"} />
+      <div role="group" aria-label="Status" className={wrap ? "flex flex-wrap gap-s2" : "contents"}>
+        {STATES.map((state) => (
+          <Chip
+            key={state}
+            filter={{ kind: "state", state }}
+            label={STATE_LABEL[state]}
+            title={`Every ${STATE_LABEL[state].toLowerCase()} version`}
+            color={`var(--dv-${state})`}
           />
         ))}
       </div>
@@ -133,7 +148,7 @@ export function FilterBar() {
           <div
             id="dv-filter-sheet"
             role="dialog"
-            aria-label="Highlight by team or person"
+            aria-label="Highlight by team, person or status"
             className="flex max-h-[80dvh] flex-col gap-s4 overflow-auto rounded-t-dv border-t border-line bg-surface-2 p-s4"
             onClick={(e) => e.stopPropagation()}
           >
