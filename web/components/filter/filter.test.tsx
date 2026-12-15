@@ -95,6 +95,30 @@ describe("highlight by team or person", () => {
   });
 });
 
+describe("team tags in the drawer", () => {
+  it("the decision's tag and every person's tag apply that team; the active one clears", async () => {
+    await renderApp();
+    act(() => graphStore.getState().select("D-003"));
+    const drawer = within(screen.getByTestId("decision-drawer"));
+    const people = within(screen.getByTestId("people-panel"));
+    // D-003: Finance, owner Sam Ito (Finance), stakeholder Marcus Webb (Engineering).
+    fireEvent.click(await people.findByRole("button", { name: "Engineering" }));
+    expect(viewStore.getState().filter).toEqual({ kind: "team", team: "engineering" });
+    expect(window.location.search).toBe("?team=engineering");
+    await waitFor(() => expect(nodesWith("dv-match--strong")).toContain("D-001"));
+
+    const financeTags = drawer.getAllByRole("button", { name: "Finance" });
+    expect(financeTags.length).toBe(2); // the decision's tag and Sam Ito's
+    for (const tag of financeTags) {
+      fireEvent.click(tag);
+      expect(viewStore.getState().filter).toEqual({ kind: "team", team: "finance" });
+      expect(drawer.getAllByRole("button", { name: "Finance", pressed: true })).toHaveLength(2);
+      fireEvent.click(tag);
+      expect(viewStore.getState().filter).toBeNull();
+    }
+  });
+});
+
 describe("phone filter sheet", () => {
   it("the Filter button opens a sheet with every chip; Done closes it", async () => {
     await renderApp();

@@ -3,8 +3,8 @@
 import type { DetailState } from "../../lib/detail";
 import { useSelectedDecision, useSelectedVersion } from "../../lib/store";
 import { isActive, useFilter, useView } from "../../lib/view";
-import { TEAM_LABEL } from "./format";
 import styles from "./panels.module.css";
+import { TeamTag } from "./TeamTag";
 
 const INVOLVEMENT_LABEL = { owner: "Owner", author: "Author", stakeholder: "Stakeholder" } as const;
 
@@ -47,9 +47,7 @@ export function PeoplePanel({ detail }: { detail: DetailState }) {
                 {p.involvement ? ` · ${INVOLVEMENT_LABEL[p.involvement]}` : ""}
               </span>
               {p.team && (
-                <span className={styles.tag} style={{ color: `var(--dv-team-${p.team})` }}>
-                  {TEAM_LABEL[p.team]}
-                </span>
+                <TeamTag team={p.team} />
               )}
             </li>
           ))}
