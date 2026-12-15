@@ -14,9 +14,9 @@ export const dynamic = "force-dynamic";
 
 export default function LivePage() {
   return (
-    <div className="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden">
       <AppHeader replay={<ReplayButton />} note="live · Slack-fed owner sandbox · review in Slack" />
-      <main className="min-h-0">
+      <main className="min-h-0 flex-1">
         <LiveWorkspace />
       </main>
     </div>

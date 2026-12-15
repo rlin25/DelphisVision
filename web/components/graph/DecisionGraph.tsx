@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ReactFlow, useReactFlow, type Edge as FlowEdge, type Node as FlowNode, type NodeMouseHandler } from "@xyflow/react";
+import { ReactFlow, useReactFlow, useStore, type Edge as FlowEdge, type Node as FlowNode, type NodeMouseHandler } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import type { GraphSnapshot } from "../../lib/api/client";
 import { layoutGraph, versionNodeId, type GraphLayout, type VersionNodeData } from "./layout";
@@ -102,6 +102,28 @@ function FocusView({ focus, nodes }: { focus: GraphFocus | null; nodes: FlowNode
 }
 
 /**
+ * Re-fits the whole graph when its pane changes size (a window resize, a phone rotating, the
+ * header or banner changing height). `fitView` on <ReactFlow> only runs once, at first render, so
+ * without this a resized window kept the old zoom and the graph spilled out of or floated in it.
+ */
+function FitOnResize() {
+  const { fitView } = useReactFlow();
+  const width = useStore((s) => s.width);
+  const height = useStore((s) => s.height);
+  const first = useRef(true);
+  useEffect(() => {
+    if (!width || !height) return;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const frame = requestAnimationFrame(() => void fitView({ padding: 0.04 }));
+    return () => cancelAnimationFrame(frame);
+  }, [width, height, fitView]);
+  return null;
+}
+
+/**
  * The decision graph: one node per version, version chains left to right, cross edges.
  * `selection` marks the selected version node; clicking a version node calls `onSelectVersion`;
  * a new `focus` moves the view to that version.
@@ -166,6 +188,7 @@ export function DecisionGraph({
         proOptions={{ hideAttribution: false }}
       >
         <FocusView focus={focus} nodes={nodes} />
+        <FitOnResize />
       </ReactFlow>
     </div>
   );

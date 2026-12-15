@@ -35,14 +35,17 @@ async function apiStatus(): Promise<{ ok: boolean; label: string }> {
 export default async function Home() {
   const api = await apiStatus();
   return (
-    <div className="grid h-dvh grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden">
+    // A flex column, not a grid with a row per child: RestingBanner renders nothing while the
+    // demo is awake, and a fixed row template then put <main> in the banner's auto row, so the
+    // graph collapsed to its content height instead of filling the screen.
+    <div className="flex h-dvh flex-col overflow-hidden">
       <AppHeader
         status={<StatusBadge name="API" ok={api.ok} label={api.label} />}
         usageMeter={<HeaderUsageMeter />}
         replay={<ReplayButton />}
       />
       <RestingBanner />
-      <main className="min-h-0">
+      <main className="min-h-0 flex-1">
         <Workspace
           chat={<ChatPanel />}
           graph={<GraphPanel />}
