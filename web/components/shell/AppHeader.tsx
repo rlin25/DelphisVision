@@ -26,7 +26,7 @@ export function AppHeader({
 }) {
   return (
     <header
-      className="flex h-[3.25rem] min-w-0 items-center gap-s4 border-b border-line-soft px-s4 desk:px-s5"
+      className="flex h-[3.25rem] shrink-0 min-w-0 items-center gap-s2 border-b border-line-soft px-s4 desk:gap-s4 desk:px-s5"
       data-testid="app-header"
     >
       <h1 className="m-0 shrink-0 font-display text-lg font-semibold tracking-[0.01em]">
@@ -66,7 +66,8 @@ function ReplayPlaceholder() {
       title="Replay arrives with the revision sequence"
       className="rounded-dv-sm border border-line bg-transparent px-s3 py-[calc(var(--dv-s1)*1.5)] text-sm font-medium text-text-2 disabled:opacity-60"
     >
-      ↻ Replay
+      <span aria-hidden="true">↻</span>
+      <span className="max-[30rem]:sr-only"> Replay</span>
     </button>
   );
 }
@@ -74,8 +75,9 @@ function ReplayPlaceholder() {
 /** A status line for the header-status slot: a glyph (shape cue) plus text, colored by state. */
 export function StatusBadge({ ok, label, name }: { ok: boolean; label: string; name: string }) {
   return (
-    <span className="inline-flex items-center gap-s1 whitespace-nowrap" data-state={ok ? "ok" : "down"}>
-      {name}:{" "}
+    <span className="inline-flex items-center gap-s1 whitespace-nowrap" data-state={ok ? "ok" : "down"} title={`${name}: ${label}`}>
+      {/* Phones keep the glyph and state; the name returns from 30rem (480) up. */}
+      <span className="max-[30rem]:sr-only">{name}: </span>
       <span className={ok ? "text-active" : "text-withdrawn"}>
         <span aria-hidden="true">{ok ? "● " : "▲ "}</span>
         {label}

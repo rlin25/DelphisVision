@@ -197,6 +197,20 @@
   color: var(--dv-text);
 }
 
+/* Narrow headers (below the 900 desk breakpoint) drop the "Usage" word, phones the track too;
+   the percentage, the state and the tooltip stay. */
+@media (width < 56.25rem) {
+  .chipLabel {
+    display: none;
+  }
+}
+
+@media (width < 30rem) {
+  .chipTrack {
+    display: none;
+  }
+}
+
 .chipState {
   color: var(--dv-text);
 }
