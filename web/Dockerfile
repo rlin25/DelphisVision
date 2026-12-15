@@ -4,6 +4,7 @@ WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY design/tokens.css /app/design/tokens.css
+COPY seed/seed.json /app/seed/seed.json
 COPY web/ ./
 RUN npm run build && npm prune --omit=dev
 
