@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ReactFlow, useReactFlow, useStore, type Edge as FlowEdge, type Node as FlowNode, type NodeMouseHandler } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import type { GraphSnapshot } from "../../lib/api/client";
-import { layoutGraph, versionNodeId, type GraphLayout, type VersionNodeData } from "./layout";
+import { personById, type Filter, type Match } from "../../lib/view";
+import { layoutGraph, versionNodeId, type GhostNodeData, type GraphLayout, type VersionNodeData } from "./layout";
 import { nodeTypes } from "./nodes";
 
 function toFlow(layout: GraphLayout): { nodes: FlowNode[]; edges: FlowEdge[] } {
@@ -74,9 +75,57 @@ export function withSequence(flow: { nodes: FlowNode[]; edges: FlowEdge[] }, seq
   return { nodes, edges };
 }
 
+/** The highlight filter and the decisions it matches (lib/view relevance). */
+export interface GraphHighlight {
+  filter: Filter;
+  matches: Map<string, Match>;
+}
+
+const addClass = (base: string | undefined, extra: string) => (base ? `${base} ${extra}` : extra);
+
+/** How a version or ghost node matches: its decision's match; a new-decision ghost by its team. */
+function nodeMatch(n: FlowNode, h: GraphHighlight): Match | undefined {
+  if (n.type === "version") return h.matches.get((n.data as VersionNodeData).decision.decision_id);
+  if (n.type === "ghost") {
+    const { ghost, team } = n.data as GhostNodeData;
+    if (ghost.target_decision_id) return h.matches.get(ghost.target_decision_id);
+    return h.filter.kind === "team" && h.filter.team === team ? "strong" : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Lights the nodes that match the filter (strong: owned or in the team, light: authored or a
+ * stakeholder) and dims every other node and every edge not between two lit nodes. Nothing is
+ * hidden, so lanes and links keep their context.
+ */
+export function withHighlight(flow: { nodes: FlowNode[]; edges: FlowEdge[] }, h: GraphHighlight | null) {
+  if (!h) return flow;
+  const lit = new Set<string>();
+  const nodes = flow.nodes.map((n) => {
+    if (n.type !== "version" && n.type !== "ghost") return n;
+    const m = nodeMatch(n, h);
+    if (m) lit.add(n.id);
+    return { ...n, className: addClass(n.className, m ? `dv-match dv-match--${m}` : "dv-dim") };
+  });
+  const edges = flow.edges.map((e) =>
+    lit.has(e.source) && lit.has(e.target) ? e : { ...e, className: addClass(e.className, "dv-dim") },
+  );
+  return { nodes, edges };
+}
+
 export interface GraphFocus extends GraphSelection {
   /** Grows with every request, so the same node can be focused again. */
   seq: number;
+  /** A Provenance jump: pans over --dv-t-nav (about half a second) instead of --dv-t-reroute. */
+  nav?: boolean;
+}
+
+/** The ring color of lit nodes: the team's color, or the person's team color. */
+function highlightColor(h: GraphHighlight | null): CSSProperties | undefined {
+  if (!h) return undefined;
+  const team = h.filter.kind === "team" ? h.filter.team : personById(h.filter.personId)?.team;
+  return { "--dv-match": team ? `var(--dv-team-${team})` : "var(--dv-text)" } as CSSProperties;
 }
 
 /** Duration of a token like `--dv-t-reroute` in ms (0 under prefers-reduced-motion). */
@@ -96,7 +145,7 @@ function FocusView({ focus, nodes }: { focus: GraphFocus | null; nodes: FlowNode
     const id = versionNodeId(focus.decisionId, focus.version);
     if (!nodes.some((n) => n.id === id)) return;
     done.current = focus.seq;
-    void fitView({ nodes: [{ id }], duration: tokenMs("--dv-t-reroute"), maxZoom: 1, padding: 0.6 });
+    void fitView({ nodes: [{ id }], duration: tokenMs(focus.nav ? "--dv-t-nav" : "--dv-t-reroute"), maxZoom: 1, padding: 0.6 });
   }, [focus, nodes, fitView]);
   return null;
 }
@@ -134,12 +183,15 @@ export function DecisionGraph({
   onSelectVersion,
   focus = null,
   sequence = null,
+  highlight = null,
 }: {
   snapshot: GraphSnapshot;
   selection?: GraphSelection | null;
   focus?: GraphFocus | null;
   /** The revision sequence in progress, if any (DV-069). */
   sequence?: GraphSequence | null;
+  /** The team or person filter: matching nodes stay lit, the rest dim. */
+  highlight?: GraphHighlight | null;
   onSelectVersion?: (decisionId: string, version: number) => void;
 }) {
   const [flow, setFlow] = useState<{ nodes: FlowNode[]; edges: FlowEdge[] } | null>(null);
@@ -154,7 +206,10 @@ export function DecisionGraph({
 
   // Selection is applied on top of the laid-out nodes, so selecting never re-runs ELK.
   const selectedId = selection ? versionNodeId(selection.decisionId, selection.version) : null;
-  const seqFlow = useMemo(() => (flow ? withSequence(flow, sequence) : null), [flow, sequence]);
+  const seqFlow = useMemo(
+    () => (flow ? withHighlight(withSequence(flow, sequence), highlight) : null),
+    [flow, sequence, highlight],
+  );
   const nodes = useMemo(
     () => seqFlow?.nodes.map((n) => (n.type === "version" ? { ...n, selected: n.id === selectedId } : n)) ?? [],
     [seqFlow, selectedId],
@@ -171,7 +226,12 @@ export function DecisionGraph({
 
   if (!flow) return <div className="dv-graph dv-graph--loading">Laying out the graph…</div>;
   return (
-    <div className="dv-graph" data-testid="decision-graph">
+    <div
+      className="dv-graph"
+      data-testid="decision-graph"
+      data-highlight={highlight ? highlight.filter.kind : undefined}
+      style={highlightColor(highlight)}
+    >
       <ReactFlow
         nodes={nodes}
         edges={seqFlow?.edges ?? flow.edges}

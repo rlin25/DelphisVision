@@ -355,3 +355,54 @@
 .nowLabel {
   color: var(--dv-gold);
 }
+
+/* "← Back to …" after a Provenance jump, and the names and team tag that pick a highlight. */
+.backLink {
+  all: unset;
+  cursor: pointer;
+  display: block;
+  margin-bottom: var(--dv-s3);
+  color: var(--dv-text-2);
+  font-size: var(--dv-text-sm);
+  border-radius: var(--dv-radius-sm);
+}
+
+.backLink:hover,
+.filterButton:hover {
+  color: var(--dv-text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.filterButton {
+  all: unset;
+  cursor: pointer;
+  border-radius: var(--dv-radius-sm);
+}
+
+.backLink:focus-visible,
+.filterButton:focus-visible {
+  outline: medium solid var(--dv-text);
+  outline-offset: 0.125rem;
+}
+
+.filterButton[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.tagButton {
+  background: none;
+  font: inherit;
+  font-size: var(--dv-text-xs);
+  cursor: pointer;
+}
+
+.tagButton[aria-pressed="true"] {
+  background: var(--dv-surface);
+}
+
+.tagButton:focus-visible {
+  outline: medium solid var(--dv-text);
+  outline-offset: 0.125rem;
+}

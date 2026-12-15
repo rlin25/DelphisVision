@@ -2,6 +2,7 @@
 
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { CSSProperties } from "react";
+import { isActive, useFilter, useView } from "../../lib/view";
 import { matchLine } from "../hindsight/text";
 import type { AxisNodeData, GhostNodeData, LaneNodeData, VersionNodeData } from "./layout";
 
@@ -118,9 +119,21 @@ export function GhostNode({ data }: NodeProps<GhostFlowNode>) {
 
 /** A team lane band behind the version nodes, labeled at the left. */
 export function LaneNode({ data }: NodeProps<LaneFlowNode>) {
+  const filter = useFilter();
+  const toggle = useView((s) => s.toggleFilter);
+  const team = { kind: "team", team: data.team } as const;
+  const on = isActive(filter, team);
   return (
-    <div className="dv-lane">
-      <span className="dv-lane__label">{TEAM_LABEL[data.team]}</span>
+    <div className="dv-lane" style={{ "--dv-lane-color": `var(--dv-team-${data.team})` } as CSSProperties}>
+      <button
+        type="button"
+        className="dv-lane__label nodrag nopan"
+        aria-pressed={on}
+        title={on ? "Clear the highlight" : `Highlight ${TEAM_LABEL[data.team]} decisions`}
+        onClick={() => toggle(team)}
+      >
+        {TEAM_LABEL[data.team]}
+      </button>
     </div>
   );
 }

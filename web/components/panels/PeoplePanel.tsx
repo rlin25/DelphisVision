@@ -2,15 +2,21 @@
 
 import type { DetailState } from "../../lib/detail";
 import { useSelectedDecision, useSelectedVersion } from "../../lib/store";
+import { isActive, useFilter, useView } from "../../lib/view";
 import { TEAM_LABEL } from "./format";
 import styles from "./panels.module.css";
 
 const INVOLVEMENT_LABEL = { owner: "Owner", author: "Author", stakeholder: "Stakeholder" } as const;
 
-/** Who owns, wrote and has a stake in the selected decision (GET /decisions/{id} people). */
+/**
+ * Who owns, wrote and has a stake in the selected decision (GET /decisions/{id} people). A name
+ * highlights that person's decisions in the graph.
+ */
 export function PeoplePanel({ detail }: { detail: DetailState }) {
   const decision = useSelectedDecision();
   const version = useSelectedVersion();
+  const filter = useFilter();
+  const toggle = useView((s) => s.toggleFilter);
   if (!decision) return null;
   const people = detail.detail?.people ?? [];
   return (
@@ -25,7 +31,15 @@ export function PeoplePanel({ detail }: { detail: DetailState }) {
           {people.map((p) => (
             <li key={p.person_id} className={styles.person}>
               <span className={styles.personName}>
-                {p.name}
+                <button
+                  type="button"
+                  className={styles.filterButton}
+                  aria-pressed={isActive(filter, { kind: "person", personId: p.person_id })}
+                  title={`Highlight ${p.name}'s decisions`}
+                  onClick={() => toggle({ kind: "person", personId: p.person_id })}
+                >
+                  {p.name}
+                </button>
                 {version?.author_id === p.person_id && <span className={styles.meta}> · wrote v{version.version}</span>}
               </span>
               <span className={styles.meta}>
