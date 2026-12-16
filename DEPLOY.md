@@ -18,6 +18,7 @@ State as of 2026-11-28. Owner-provided; the factory treats it as fixed input.
 | `/delphisvision` | Next.js with `basePath: '/delphisvision'` |
 | `/delphisvision/api/*` | FastAPI (OpenAPI `/v1` paths live under `/delphisvision/api/v1`); SSE responses unbuffered |
 | `/delphisvision/live` | unlisted Slack-fed owner sandbox |
+| `/delphisvision*` when `web` is down (502/503/504) | `/srv/portfolio/sandbox-resting.html`, status kept; the API keeps its plain error |
 
 Visitor cookie `dv_session` is scoped `Path=/delphisvision`. No subdomain. Slack request URLs are `https://richardslin.com/delphisvision/api/v1/slack/events` and `.../interactivity`.
 

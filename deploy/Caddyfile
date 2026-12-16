@@ -59,4 +59,19 @@ www.{$DV_DOMAIN:richardslin.com} {
 		encode zstd gzip
 		file_server
 	}
+
+	# When the sandbox containers are down, the app path shows the portfolio's holding page
+	# instead of a bare error. The 5xx status is kept so uptime monitors still see the outage.
+	# The API keeps its plain error: its callers are programs, not people.
+	handle_errors 502 503 504 {
+		@sandbox {
+			path /delphisvision /delphisvision/*
+			not path /delphisvision/api/*
+		}
+		handle @sandbox {
+			root * /srv/portfolio
+			rewrite * /sandbox-resting.html
+			file_server
+		}
+	}
 }
