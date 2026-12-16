@@ -10,9 +10,14 @@ import type { GraphSnapshot, Team } from "../api/client";
 export type VersionState = "active" | "superseded" | "withdrawn";
 export const STATES: readonly VersionState[] = ["active", "superseded", "withdrawn"];
 
+/** How a person is involved in a decision (GET /decisions/{id} people). */
+export type Role = "owner" | "author" | "stakeholder";
+export const ROLES: readonly Role[] = ["owner", "author", "stakeholder"];
+
 export type Filter =
   | { kind: "team"; team: Team }
-  | { kind: "person"; personId: string }
+  /** A person's decisions; with `role`, only those where they hold that role. */
+  | { kind: "person"; personId: string; role?: Role }
   /** Every version node in that state (matched per node by the graph, not per decision). */
   | { kind: "state"; state: VersionState };
 
@@ -67,6 +72,18 @@ export function relevance(
     return out;
   }
   const who = filter.personId;
+  if (filter.role) {
+    for (const d of snapshot.decisions) {
+      const hit =
+        filter.role === "owner"
+          ? d.owner_id === who
+          : filter.role === "stakeholder"
+            ? !!stakeholders[d.decision_id]?.includes(who)
+            : snapshot.versions.some((v) => v.decision_id === d.decision_id && v.author_id === who);
+      if (hit) out.set(d.decision_id, "strong");
+    }
+    return out;
+  }
   for (const d of snapshot.decisions) {
     if (d.owner_id === who) out.set(d.decision_id, "strong");
     else if (stakeholders[d.decision_id]?.includes(who)) out.set(d.decision_id, "light");
@@ -77,7 +94,7 @@ export function relevance(
   return out;
 }
 
-// ---- URL (?team=product, ?person=elena-rossi or ?state=active), under the /delphisvision basePath ----
+// ---- URL (?team=product, ?person=elena-rossi[&role=owner] or ?state=active), under the /delphisvision basePath ----
 
 export function filterFromSearch(search: string): Filter | null {
   const q = new URLSearchParams(search);
@@ -88,6 +105,8 @@ export function filterFromSearch(search: string): Filter | null {
   const key = q.get("person")?.toLowerCase();
   if (key) {
     const p = PEOPLE.find((x) => personSlug(x) === key || x.person_id.toLowerCase() === key);
+    const role = q.get("role");
+    if (p && role && (ROLES as readonly string[]).includes(role)) return { kind: "person", personId: p.person_id, role: role as Role };
     if (p) return { kind: "person", personId: p.person_id };
   }
   return null;
@@ -99,11 +118,13 @@ export function searchWithFilter(search: string, filter: Filter | null): string 
   q.delete("team");
   q.delete("person");
   q.delete("state");
+  q.delete("role");
   if (filter?.kind === "state") q.set("state", filter.state);
   if (filter?.kind === "team") q.set("team", filter.team);
   if (filter?.kind === "person") {
     const p = personById(filter.personId);
     q.set("person", p ? personSlug(p) : filter.personId);
+    if (filter.role) q.set("role", filter.role);
   }
   const s = q.toString();
   return s ? `?${s}` : "";
@@ -137,7 +158,7 @@ const sameFilter = (a: Filter | null, b: Filter | null) =>
   !!a &&
   !!b &&
   ((a.kind === "team" && b.kind === "team" && a.team === b.team) ||
-    (a.kind === "person" && b.kind === "person" && a.personId === b.personId) ||
+    (a.kind === "person" && b.kind === "person" && a.personId === b.personId && a.role === b.role) ||
     (a.kind === "state" && b.kind === "state" && a.state === b.state));
 
 export const samePlace = (a: Place | null | undefined, b: Place | null | undefined) =>

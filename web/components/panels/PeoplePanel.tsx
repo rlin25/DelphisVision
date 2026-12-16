@@ -10,7 +10,8 @@ const INVOLVEMENT_LABEL = { owner: "Owner", author: "Author", stakeholder: "Stak
 
 /**
  * Who owns, wrote and has a stake in the selected decision (GET /decisions/{id} people). A name
- * highlights that person's decisions in the graph.
+ * highlights that person's decisions in the graph; their role (Owner, Author, Stakeholder) only the
+ * decisions where they hold that role.
  */
 export function PeoplePanel({ detail }: { detail: DetailState }) {
   const decision = useSelectedDecision();
@@ -44,7 +45,20 @@ export function PeoplePanel({ detail }: { detail: DetailState }) {
               </span>
               <span className={styles.meta}>
                 {p.role}
-                {p.involvement ? ` · ${INVOLVEMENT_LABEL[p.involvement]}` : ""}
+                {p.involvement && (
+                  <>
+                    {" · "}
+                    <button
+                      type="button"
+                      className={`${styles.filterButton} ${styles.roleButton}`}
+                      aria-pressed={isActive(filter, { kind: "person", personId: p.person_id, role: p.involvement })}
+                      title={`Highlight the decisions where ${p.name} is ${INVOLVEMENT_LABEL[p.involvement].toLowerCase()}`}
+                      onClick={() => toggle({ kind: "person", personId: p.person_id, role: p.involvement })}
+                    >
+                      {INVOLVEMENT_LABEL[p.involvement]}
+                    </button>
+                  </>
+                )}
               </span>
               {p.team && (
                 <TeamTag team={p.team} />

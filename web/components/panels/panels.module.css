@@ -406,3 +406,9 @@
   outline: medium solid var(--dv-text);
   outline-offset: 0.125rem;
 }
+
+/* A person's role (Owner, Stakeholder) highlights the decisions where they hold it. */
+.roleButton {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}

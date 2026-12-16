@@ -21,6 +21,15 @@ describe("relevance", () => {
     expect(m.has("D-001")).toBe(false);
   });
 
+  it("a person in a role: only the decisions where they hold it, all strong", () => {
+    const owner = relevance(seed, { kind: "person", personId: "P-02", role: "owner" });
+    expect(byMatch(owner, "strong")).toEqual(["D-002", "D-004", "D-010", "D-015", "D-018", "D-024"]);
+    const stake = relevance(seed, { kind: "person", personId: "P-02", role: "stakeholder" });
+    expect(byMatch(stake, "strong")).toEqual(["D-006", "D-007", "D-008", "D-017", "D-023"]);
+    const author = relevance(seed, { kind: "person", personId: "P-07", role: "author" });
+    expect(byMatch(author, "strong")).toEqual(["D-023"]);
+  });
+
   it("a version written by the person counts even when they neither own nor hold a stake", () => {
     const snapshot = {
       decisions: [{ decision_id: "D-900", title: "New", team: "finance", status: "active", current_version: 2, owner_id: "P-04" }],
