@@ -119,6 +119,39 @@ describe("team tags in the drawer", () => {
   });
 });
 
+describe("role highlight", () => {
+  it("a person's role lights only the decisions where they hold it", async () => {
+    await renderApp();
+    act(() => graphStore.getState().select("D-004"));
+    const people = within(screen.getByTestId("people-panel"));
+    // On D-004 Elena is the owner and Marcus a stakeholder.
+    const owner = await people.findByRole("button", { name: "Owner" });
+    fireEvent.click(owner);
+    expect(viewStore.getState().filter).toEqual({ kind: "person", personId: "P-02", role: "owner" });
+    expect(window.location.search).toBe("?person=elena-rossi&role=owner");
+    await waitFor(() => expect(nodesWith("dv-match--strong")).toEqual(["D-002", "D-004", "D-010", "D-015", "D-018", "D-024"]));
+    expect(nodesWith("dv-match--light")).toEqual([]);
+    expect(nodesWith("dv-dim")).toContain("D-007"); // Elena is only a stakeholder there
+    expect(desktopChip("Elena Rossi").getAttribute("aria-pressed")).toBe("false");
+    expect(within(bar().getByRole("toolbar")).getByText("Elena Rossi as owner")).toBeTruthy();
+
+    const marcus = people.getByRole("button", { name: "Marcus Webb" }).closest("li")!;
+    fireEvent.click(within(marcus).getByRole("button", { name: "Stakeholder" }));
+    expect(viewStore.getState().filter).toEqual({ kind: "person", personId: "P-03", role: "stakeholder" });
+    await waitFor(() => expect(nodesWith("dv-match--strong")).toContain("D-002"));
+    expect(nodesWith("dv-match--strong")).not.toContain("D-001"); // Marcus owns D-001
+
+    fireEvent.click(within(marcus).getByRole("button", { name: "Stakeholder", pressed: true }));
+    expect(viewStore.getState().filter).toBeNull();
+  });
+
+  it("restores a role filter from the URL", async () => {
+    window.history.replaceState(null, "", "/delphisvision?person=marcus-webb&role=stakeholder");
+    await renderApp();
+    expect(viewStore.getState().filter).toEqual({ kind: "person", personId: "P-03", role: "stakeholder" });
+  });
+});
+
 describe("status highlight", () => {
   it("the drawer's state tag lights every version in that state; the URL carries it", async () => {
     await renderApp();

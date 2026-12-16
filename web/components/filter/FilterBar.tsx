@@ -9,11 +9,12 @@ import { STATE_LABEL, TEAM_LABEL } from "../panels/format";
 const chipColor = (color: string): CSSProperties => ({ "--dv-chip": color }) as CSSProperties;
 const teamColor = (team: Person["team"]) => (team ? `var(--dv-team-${team})` : "var(--dv-text-2)");
 
-/** What the active filter is called ("Product", "Elena Rossi", "Active versions"). */
+/** What the active filter is called ("Product", "Elena Rossi", "Elena Rossi as owner", "Active versions"). */
 export function filterLabel(filter: Filter): string {
   if (filter.kind === "team") return TEAM_LABEL[filter.team];
   if (filter.kind === "state") return `${STATE_LABEL[filter.state]} versions`;
-  return personById(filter.personId)?.name ?? filter.personId;
+  const name = personById(filter.personId)?.name ?? filter.personId;
+  return filter.role ? `${name} as ${filter.role}` : name;
 }
 
 function Chip({
@@ -120,6 +121,12 @@ export function FilterBar() {
       <div className="hidden flex-wrap items-center gap-s2 px-s4 py-s2 desk:flex" role="toolbar" aria-label="Highlight">
         <span className="mr-s1 shrink-0 text-xs font-medium tracking-wide text-text-3 uppercase">Highlight</span>
         <Chips />
+        {/* A person-in-role filter (from the People panel) has no chip of its own: name it. */}
+        {filter?.kind === "person" && filter.role && (
+          <span className="shrink-0 text-xs text-text-2">
+            Highlighting <span className="text-text">{filterLabel(filter)}</span>
+          </span>
+        )}
         {filter && <ClearButton />}
       </div>
 
