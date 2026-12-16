@@ -83,9 +83,14 @@ export interface GraphHighlight {
 
 const addClass = (base: string | undefined, extra: string) => (base ? `${base} ${extra}` : extra);
 
-/** How a version or ghost node matches: its decision's match; a new-decision ghost by its team. */
+/** How a version or ghost node matches: its decision's match (or, for a state, its own state); a new-decision ghost by its team. */
 function nodeMatch(n: FlowNode, h: GraphHighlight): Match | undefined {
-  if (n.type === "version") return h.matches.get((n.data as VersionNodeData).decision.decision_id);
+  if (n.type === "version") {
+    const data = n.data as VersionNodeData;
+    if (h.filter.kind === "state") return data.state === h.filter.state ? "strong" : undefined;
+    return h.matches.get(data.decision.decision_id);
+  }
+  if (h.filter.kind === "state") return undefined;
   if (n.type === "ghost") {
     const { ghost, team } = n.data as GhostNodeData;
     if (ghost.target_decision_id) return h.matches.get(ghost.target_decision_id);
@@ -124,6 +129,7 @@ export interface GraphFocus extends GraphSelection {
 /** The ring color of lit nodes: the team's color, or the person's team color. */
 function highlightColor(h: GraphHighlight | null): CSSProperties | undefined {
   if (!h) return undefined;
+  if (h.filter.kind === "state") return { "--dv-match": `var(--dv-${h.filter.state})` } as CSSProperties;
   const team = h.filter.kind === "team" ? h.filter.team : personById(h.filter.personId)?.team;
   return { "--dv-match": team ? `var(--dv-team-${team})` : "var(--dv-text)" } as CSSProperties;
 }

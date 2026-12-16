@@ -95,13 +95,62 @@ describe("highlight by team or person", () => {
   });
 });
 
+describe("team tags in the drawer", () => {
+  it("the decision's tag and every person's tag apply that team; the active one clears", async () => {
+    await renderApp();
+    act(() => graphStore.getState().select("D-003"));
+    const drawer = within(screen.getByTestId("decision-drawer"));
+    const people = within(screen.getByTestId("people-panel"));
+    // D-003: Finance, owner Sam Ito (Finance), stakeholder Marcus Webb (Engineering).
+    fireEvent.click(await people.findByRole("button", { name: "Engineering" }));
+    expect(viewStore.getState().filter).toEqual({ kind: "team", team: "engineering" });
+    expect(window.location.search).toBe("?team=engineering");
+    await waitFor(() => expect(nodesWith("dv-match--strong")).toContain("D-001"));
+
+    const financeTags = drawer.getAllByRole("button", { name: "Finance" });
+    expect(financeTags.length).toBe(2); // the decision's tag and Sam Ito's
+    for (const tag of financeTags) {
+      fireEvent.click(tag);
+      expect(viewStore.getState().filter).toEqual({ kind: "team", team: "finance" });
+      expect(drawer.getAllByRole("button", { name: "Finance", pressed: true })).toHaveLength(2);
+      fireEvent.click(tag);
+      expect(viewStore.getState().filter).toBeNull();
+    }
+  });
+});
+
+describe("status highlight", () => {
+  it("the drawer's state tag lights every version in that state; the URL carries it", async () => {
+    await renderApp();
+    act(() => graphStore.getState().select("D-004"));
+    const tag = within(screen.getByTestId("decision-drawer")).getByRole("button", { name: /^Active · v3$/ });
+    fireEvent.click(tag);
+    expect(viewStore.getState().filter).toEqual({ kind: "state", state: "active" });
+    expect(window.location.search).toBe("?state=active");
+    await waitFor(() => expect(document.querySelector('.react-flow__node[data-id="D-004@v3"]')!.classList).toContain("dv-match--strong"));
+    // Older versions of the same decision are superseded, so they dim.
+    expect(document.querySelector('.react-flow__node[data-id="D-004@v1"]')!.classList).toContain("dv-dim");
+    expect(desktopChip("^Active$").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(tag);
+    expect(viewStore.getState().filter).toBeNull();
+  });
+
+  it("a decision another one replaced reads Superseded in the drawer, as in the graph", async () => {
+    await renderApp();
+    act(() => graphStore.getState().select("D-003"));
+    fireEvent.click(within(screen.getByTestId("decision-drawer")).getByRole("button", { name: /^Superseded · v1$/ }));
+    await waitFor(() => expect(document.querySelector('.react-flow__node[data-id="D-003@v1"]')!.classList).toContain("dv-match--strong"));
+    expect(document.querySelector('.react-flow__node[data-id="D-001@v1"]')!.classList).toContain("dv-dim");
+  });
+});
+
 describe("phone filter sheet", () => {
   it("the Filter button opens a sheet with every chip; Done closes it", async () => {
     await renderApp();
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(bar().getByRole("button", { name: "Filter" }));
-    const sheet = within(screen.getByRole("dialog", { name: /Highlight by team or person/ }));
-    expect(sheet.getAllByRole("button", { pressed: false })).toHaveLength(4 + 7);
+    const sheet = within(screen.getByRole("dialog", { name: /Highlight by team, person or status/ }));
+    expect(sheet.getAllByRole("button", { pressed: false })).toHaveLength(4 + 7 + 3);
     fireEvent.click(sheet.getByRole("button", { name: /Elena Rossi/ }));
     expect(viewStore.getState().filter).toEqual({ kind: "person", personId: "P-02" });
     expect(bar().getByText("Elena Rossi", { selector: "span" })).toBeTruthy();

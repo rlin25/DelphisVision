@@ -22,10 +22,13 @@ export function daysAgo(iso: string, now: number): string {
 
 export type VersionState = "active" | "superseded" | "withdrawn";
 
-/** How one version reads in the drawer and timeline: only the current one can be active. */
+/**
+ * How one version reads in the drawer and timeline: only the current one can be active, and a
+ * decision another one replaced reads superseded, as its node does in the graph.
+ */
 export function versionState(decision: Decision, v: DecisionVersion): VersionState {
   if (v.kind === "withdrawn") return "withdrawn";
-  if (v.version !== decision.current_version) return "superseded";
+  if (v.version !== decision.current_version || decision.status === "superseded") return "superseded";
   return decision.status === "withdrawn" ? "withdrawn" : "active";
 }
 

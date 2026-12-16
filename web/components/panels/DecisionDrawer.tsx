@@ -4,10 +4,11 @@ import type { ReactNode } from "react";
 import { HindsightBelief } from "../hindsight/HindsightBelief";
 import { useDecisionDetail } from "../../lib/detail";
 import { useDecisionVersions, useSelectedDecision, useSelectedVersion } from "../../lib/store";
-import { isActive, useFilter, useView } from "../../lib/view";
 import { BackLink } from "./navigation";
+import { StateTag } from "./StateTag";
+import { TeamTag } from "./TeamTag";
 import { EvidencePanel } from "./EvidencePanel";
-import { STATE_LABEL, TEAM_LABEL, versionState } from "./format";
+import { versionState } from "./format";
 import { PeoplePanel } from "./PeoplePanel";
 import { ProvenancePanel } from "./ProvenancePanel";
 import styles from "./panels.module.css";
@@ -40,8 +41,6 @@ export function DecisionDrawer({ badge }: { badge?: ReactNode }) {
   const version = useSelectedVersion();
   const versions = useDecisionVersions(decision?.decision_id);
   const detail = useDecisionDetail(decision?.decision_id, decision?.current_version);
-  const filter = useFilter();
-  const toggle = useView((s) => s.toggleFilter);
 
   if (!decision || !version) {
     return (
@@ -58,19 +57,8 @@ export function DecisionDrawer({ badge }: { badge?: ReactNode }) {
       {badge}
       <BackLink />
       <div className={styles.tags}>
-        <button
-          type="button"
-          className={`${styles.tag} ${styles.tagButton}`}
-          style={{ color: `var(--dv-team-${decision.team})` }}
-          aria-pressed={isActive(filter, { kind: "team", team: decision.team })}
-          title={`Highlight ${TEAM_LABEL[decision.team]} decisions`}
-          onClick={() => toggle({ kind: "team", team: decision.team })}
-        >
-          {TEAM_LABEL[decision.team]}
-        </button>
-        <span className={`${styles.tag} ${styles[`tag_${state}`]}`}>
-          {STATE_LABEL[state]} · <span className={styles.num}>v{version.version}</span>
-        </span>
+        <TeamTag team={decision.team} />
+        <StateTag state={state} version={version.version} />
       </div>
       <h2 className={`${styles.title} ${state === "withdrawn" ? styles.struck : ""}`}>{decision.title}</h2>
       <p className={styles.meta}>
